@@ -217,7 +217,7 @@ export default function AttendancePage() {
   const [corrections, setCorrections] = useState<Correction[]>([]);
   const [corrForm, setCorrForm] = useState({ date: todayISO(), event_type: "check_in", reason: "", requested_time: "" });
   const [offices, setOffices] = useState<Office[]>([]);
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [officeForm, setOfficeForm] = useState({ name: "Kalpna Traders", address: "", latitude: "", longitude: "", radius_m: "150" });
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -282,9 +282,9 @@ export default function AttendancePage() {
 
   async function loadSettings() {
     const s = await api<Settings>("/api/attendance/settings/").catch(() => null);
-    if (s) setSettings(s);
+    setSettings(s && s.morning_time ? s : DEFAULT_SETTINGS);
     const o = await api<Office[]>("/api/attendance/offices/").catch(() => []);
-    setOffices(o || []);
+    setOffices(Array.isArray(o) ? o : []);
   }
 
   const eventsByType = useMemo(() => {
@@ -512,9 +512,14 @@ export default function AttendancePage() {
           </div>
 
           {!offices.length && (
-            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-              Office geofence is not configured. Admin must add office coordinates in Settings before GPS attendance can be marked.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              <p>Office GPS pin save nahi hai. Settings tab mein office location add karo.</p>
+              {isConfig && (
+                <Button size="sm" onClick={() => setTab("settings")}>
+                  Open Settings
+                </Button>
+              )}
+            </div>
           )}
 
           <div className="grid gap-4 lg:grid-cols-3">
@@ -853,10 +858,15 @@ export default function AttendancePage() {
         </div>
       )}
 
-      {tab === "settings" && isConfig && settings && (
+      {tab === "settings" && !isConfig && (
+        <p className="rounded-2xl bg-white p-6 text-sm text-slate-500 shadow-card">Only Admin or HR can edit attendance settings.</p>
+      )}
+
+      {tab === "settings" && isConfig && (
         <div className="grid gap-4 lg:grid-cols-2">
           <form onSubmit={saveSettings} className="space-y-3 rounded-2xl bg-white p-4 shadow-card">
             <h2 className="font-bold text-navy">Timings and rules</h2>
+            <p className="text-xs text-slate-500">Office start, midday, closing, grace and half-day hours. Save after changing.</p>
             {(
               [
                 ["morning_time", "Office start"],
