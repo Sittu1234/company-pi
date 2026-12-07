@@ -38,7 +38,7 @@ function emptyRow(): GridRow {
     mobile: "",
     email: "",
     city: "",
-    state: "Uttar Pradesh",
+    state: "",
     address: "",
     product_interest: "",
   };
@@ -224,6 +224,7 @@ export default function BulkAddPage() {
                         onFocus={() => setActive({ r, c })}
                         onChange={(e) => setCell(r, "state", e.target.value)}
                       >
+                        <option value=""> </option>
                         {INDIAN_STATES.map((s) => <option key={s}>{s}</option>)}
                       </select>
                     ) : (
