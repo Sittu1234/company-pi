@@ -50,6 +50,25 @@ type Settings = {
   geocoding_provider: string;
 };
 
+const DEFAULT_SETTINGS: Settings = {
+  morning_time: "09:00:00",
+  midday_time: "13:00:00",
+  evening_time: "17:00:00",
+  grace_minutes: 15,
+  early_checkout_grace_minutes: 15,
+  half_day_hours: "4",
+  require_gps: true,
+  max_accuracy_m: 100,
+  allow_correction_requests: true,
+  morning_open: "06:00:00",
+  morning_close: "23:59:00",
+  midday_open: "11:00:00",
+  midday_close: "16:00:00",
+  evening_open: "16:00:00",
+  evening_close: "23:59:00",
+  geocoding_provider: "auto",
+};
+
 type Office = {
   id: number;
   name: string;
@@ -372,7 +391,7 @@ export default function AttendancePage() {
     }
   }
 
-  const s = todayPayload?.settings || settings;
+  const s = todayPayload?.settings || settings || DEFAULT_SETTINGS;
   const cards = [
     {
       key: "check_in" as const,
