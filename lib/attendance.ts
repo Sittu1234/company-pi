@@ -30,6 +30,24 @@ export async function captureGps(): Promise<GpsFix> {
   });
 }
 
+const RULES_KEY = "spars_attendance_rules";
+
+export function loadLocalAttendanceRules<T>(fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = localStorage.getItem(RULES_KEY);
+    if (!raw) return fallback;
+    return { ...fallback, ...JSON.parse(raw) };
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveLocalAttendanceRules(rules: unknown) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(RULES_KEY, JSON.stringify(rules));
+}
+
 export function formatMinutes(mins?: number | null) {
   const m = Number(mins || 0);
   if (!m) return "—";

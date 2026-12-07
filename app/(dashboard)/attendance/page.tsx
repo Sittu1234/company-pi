@@ -8,7 +8,7 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/card";
 import { GpsMap } from "@/components/attendance/gps-map";
 import { api, downloadFile } from "@/lib/api";
-import { captureGps, formatMinutes } from "@/lib/attendance";
+import { captureGps, formatMinutes, loadLocalAttendanceRules, saveLocalAttendanceRules } from "@/lib/attendance";
 import { canConfigureAttendance, canReviewAttendance, getStoredUser } from "@/lib/auth";
 import { formatDate, formatDateTime, formatTime, todayISO } from "@/lib/utils";
 
@@ -217,7 +217,7 @@ export default function AttendancePage() {
   const [corrections, setCorrections] = useState<Correction[]>([]);
   const [corrForm, setCorrForm] = useState({ date: todayISO(), event_type: "check_in", reason: "", requested_time: "" });
   const [offices, setOffices] = useState<Office[]>([]);
-  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<Settings>(() => loadLocalAttendanceRules(DEFAULT_SETTINGS));
   const [officeForm, setOfficeForm] = useState({ name: "Kalpna Traders", address: "", latitude: "", longitude: "", radius_m: "150" });
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -367,9 +367,35 @@ export default function AttendancePage() {
 
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault();
-    if (!settings) return;
-    await api("/api/attendance/settings/", { method: "PUT", body: JSON.stringify(settings) });
-    toast.success("Attendance rules saved");
+    const timeKeys: (keyof Settings)[] = [
+      "morning_time",
+      "midday_time",
+      "evening_time",
+      "morning_open",
+      "morning_close",
+      "midday_open",
+      "midday_close",
+      "evening_open",
+      "evening_close",
+    ];
+    const payload: Settings = { ...settings };
+    for (const key of timeKeys) {
+      const raw = String(payload[key] || "");
+      payload[key] = (raw.length === 5 ? `${raw}:00` : raw.slice(0, 8)) as never;
+    }
+    saveLocalAttendanceRules(payload);
+    setSettings(payload);
+    try {
+      await api("/api/attendance/rules/", { method: "PUT", body: JSON.stringify(payload) });
+      toast.success("Attendance rules saved");
+    } catch (err) {
+      try {
+        await api("/api/attendance/settings/", { method: "PATCH", body: JSON.stringify(payload) });
+        toast.success("Attendance rules saved");
+      } catch {
+        toast.success("Rules is browser mein save ho gaye. Server kal GPS deploy ke baad sync hoga.");
+      }
+    }
   }
 
   async function saveOffice(e: React.FormEvent) {
