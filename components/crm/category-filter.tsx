@@ -22,7 +22,7 @@ export function CategoryFilter({
           onClick={() => onChange(c.slug)}
           className={cn(
             "rounded-full px-3 py-1.5 text-xs font-semibold",
-            value === c.slug ? "bg-navy text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700"
+            value === c.slug ? "bg-navy text-white" : "bg-white text-muted ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:ring-slate-700"
           )}
         >
           {c.name}

@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
 import { LeadForm } from "@/components/crm/lead-form";
 import { api } from "@/lib/api";
-import { canConvertLead, heatTone, statusTone } from "@/lib/crm";
+import { CALL_OUTCOMES, CALL_TYPES, canConvertLead, heatTone, statusTone } from "@/lib/crm";
 import { LEAD_STATUSES, type Lead } from "@/lib/enterprise";
 import { getStoredUser } from "@/lib/auth";
 import { User } from "@/lib/types";
@@ -33,6 +33,10 @@ export default function LeadDetailPage() {
   const [team, setTeam] = useState<User[]>([]);
   const [note, setNote] = useState("");
   const [followAt, setFollowAt] = useState("");
+  const [callOutcome, setCallOutcome] = useState("connected");
+  const [callType, setCallType] = useState("outgoing");
+  const [callDuration, setCallDuration] = useState("");
+  const [callNotes, setCallNotes] = useState("");
   const [lost, setLost] = useState("");
   const [timeline, setTimeline] = useState<LeadTimeline>({ activities: [] });
   const [edit, setEdit] = useState(false);
@@ -87,6 +91,31 @@ export default function LeadDetailPage() {
     load();
   }
 
+  async function logCall(e: FormEvent) {
+    e.preventDefault();
+    if (!lead) return;
+    try {
+      await api("/api/erp/lead-calls/", {
+        method: "POST",
+        body: JSON.stringify({
+          lead: lead.id,
+          outcome: callOutcome,
+          call_type: callType,
+          notes: callNotes,
+          called_at: new Date().toISOString(),
+          duration_seconds: callDuration === "" ? null : Number(callDuration),
+          next_follow_up: followAt || null,
+        }),
+      });
+      toast.success("Call logged");
+      setCallNotes("");
+      setCallDuration("");
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Call log failed — backend may need deploy");
+    }
+  }
+
   async function addFollow(e: FormEvent) {
     e.preventDefault();
     if (!lead) return;
@@ -114,11 +143,11 @@ export default function LeadDetailPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
         <div>
-          <p className="font-mono text-xs text-electric">{lead.lead_number}</p>
-          <h1 className="text-2xl font-extrabold">{lead.company_name}</h1>
-          <p className="text-sm text-slate-500">{lead.contact_person} · {lead.mobile} · Score {lead.priority_score}</p>
+          <p className="font-mono text-xs text-muted">{lead.lead_number}</p>
+          <h1 className="text-[22px] font-bold text-ink">{lead.company_name}</h1>
+          <p className="text-sm text-muted">{lead.contact_person} · {lead.mobile} · Score {lead.priority_score}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setEdit(!edit)}>{edit ? "Close editor" : "Edit"}</Button>
@@ -207,9 +236,9 @@ export default function LeadDetailPage() {
 
       {edit && <LeadForm initial={lead} onSaved={(l) => { setLead(l); setEdit(false); load(); }} />}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-3">
         <form onSubmit={addNote} className="rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900">
-          <Label>Add note / call remarks</Label>
+          <Label>Add note</Label>
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} required />
           <Button size="sm" className="mt-2">Save note</Button>
         </form>
@@ -217,6 +246,18 @@ export default function LeadDetailPage() {
           <Label>Schedule follow-up</Label>
           <Input type="datetime-local" value={followAt} onChange={(e) => setFollowAt(e.target.value)} required />
           <Button size="sm" variant="outline" className="mt-2">Set reminder</Button>
+        </form>
+        <form onSubmit={logCall} className="rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900">
+          <p className="mb-2 text-sm font-extrabold">Log call</p>
+          <Label>Type</Label>
+          <Select value={callType} onChange={(e) => setCallType(e.target.value)}>{CALL_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+          <Label className="mt-2">Outcome</Label>
+          <Select value={callOutcome} onChange={(e) => setCallOutcome(e.target.value)}>{CALL_OUTCOMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
+          <Label className="mt-2">Duration seconds (optional)</Label>
+          <Input type="number" min={0} value={callDuration} onChange={(e) => setCallDuration(e.target.value)} placeholder="Blank = not recorded" />
+          <Label className="mt-2">Call notes</Label>
+          <Textarea value={callNotes} onChange={(e) => setCallNotes(e.target.value)} />
+          <Button size="sm" className="mt-2">Save call</Button>
         </form>
       </div>
 

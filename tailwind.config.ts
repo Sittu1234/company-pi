@@ -7,12 +7,12 @@ const config: Config = {
     extend: {
       colors: {
         navy: {
-          DEFAULT: "#0A2540",
+          DEFAULT: "#173B65",
           50: "#E8EEF5",
           100: "#C5D3E4",
-          700: "#12355A",
-          800: "#0C2B4A",
-          900: "#0A2540",
+          700: "#123055",
+          800: "#102A4A",
+          900: "#0E2440",
         },
         electric: {
           DEFAULT: "#2563EB",
@@ -22,9 +22,12 @@ const config: Config = {
           600: "#2563EB",
           700: "#1D4ED8",
         },
+        canvas: "#F5F7FA",
+        ink: "#172B4D",
+        muted: "#64748B",
       },
       boxShadow: {
-        card: "0 8px 30px rgba(10, 37, 64, 0.08)",
+        card: "0 1px 2px rgba(23, 59, 101, 0.06), 0 1px 3px rgba(23, 59, 101, 0.04)",
       },
       fontFamily: {
         sans: ["var(--font-plus-jakarta)", "system-ui", "sans-serif"],

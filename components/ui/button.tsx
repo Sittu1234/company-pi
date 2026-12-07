@@ -7,9 +7,9 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-electric text-white hover:bg-electric-700 shadow-sm",
+        default: "bg-navy text-white hover:bg-navy-800 shadow-sm",
         navy: "bg-navy text-white hover:bg-navy-800",
-        outline: "border border-slate-200 bg-white text-navy hover:bg-slate-50",
+        outline: "border border-slate-200 bg-white text-ink hover:bg-slate-50",
         ghost: "text-navy hover:bg-slate-100",
         danger: "bg-rose-600 text-white hover:bg-rose-700",
         success: "bg-emerald-600 text-white hover:bg-emerald-700",

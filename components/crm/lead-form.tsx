@@ -135,7 +135,7 @@ export function LeadForm({ initial, onSaved }: Props) {
 
   return (
     <form onSubmit={submit} className="space-y-6">
-      <div className="grid gap-3 rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900 md:grid-cols-3">
+      <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 md:grid-cols-3">
         <div>
           <Label>Business Category *</Label>
           <Select value={form.category} onChange={(e) => set("category", e.target.value)} required>
@@ -221,7 +221,7 @@ export function LeadForm({ initial, onSaved }: Props) {
       </div>
 
       {selected && fields.length > 0 && (
-        <div className="grid gap-3 rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900 md:grid-cols-3">
+        <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900 md:grid-cols-3">
           <h3 className="md:col-span-3 text-sm font-extrabold text-navy dark:text-white">{selected.name} details</h3>
           {fields.map((f) => (
             <div key={f.key} className={f.type === "textarea" ? "md:col-span-3" : ""}>

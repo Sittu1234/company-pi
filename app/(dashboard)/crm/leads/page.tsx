@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -13,6 +14,7 @@ import { getStoredUser } from "@/lib/auth";
 import { LEAD_HEATS, LEAD_SOURCES, LEAD_STATUSES, type Lead } from "@/lib/enterprise";
 import { Paginated, User } from "@/lib/types";
 import { formatDate, formatDateTime } from "@/lib/utils";
+import { PageHeader, StatCard } from "@/components/ui/page";
 
 type DateRow = { date: string; count: number; related: string };
 
@@ -41,13 +43,22 @@ function groupFromLeads(leads: Lead[]): DateRow[] {
     }));
 }
 
-export default function AllLeadsPage() {
+export default function AllLeadsRoute() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted">Loading leads…</p>}>
+      <AllLeadsPage />
+    </Suspense>
+  );
+}
+
+function AllLeadsPage() {
+  const searchParams = useSearchParams();
   const [cats, setCats] = useState<BusinessCategory[]>([]);
   const [slug, setSlug] = useState("all");
   const [rows, setRows] = useState<Lead[]>([]);
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(searchParams.get("q") || "");
   const [status, setStatus] = useState("");
   const [source, setSource] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -217,34 +228,25 @@ export default function AllLeadsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-navy dark:text-white">All Leads</h1>
-          <p className="text-sm text-slate-500">{count} records · kis date pe kitni leads, kis category/source se</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Download Excel</Button>
-          <Link href="/crm/leads/new"><Button>Add lead</Button></Link>
-        </div>
-      </div>
+      <PageHeader
+        title="All Leads"
+        description={`${count} records. Filter by category, source, employee and date.`}
+        actions={
+          <>
+            <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Export Excel</Button>
+            <Link href="/crm/leads/new"><Button>Add lead</Button></Link>
+          </>
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <div className="stat-card">
-          <p className="text-xs uppercase text-slate-500">Today added</p>
-          <p className="text-2xl font-extrabold">{todayCount}</p>
-        </div>
-        <div className="stat-card">
-          <p className="text-xs uppercase text-slate-500">In date filter</p>
-          <p className="text-2xl font-extrabold">{totalInView || count}</p>
-        </div>
-        <div className="stat-card">
-          <p className="text-xs uppercase text-slate-500">Total leads</p>
-          <p className="text-2xl font-extrabold">{count}</p>
-        </div>
+        <StatCard label="Today added" value={todayCount} />
+        <StatCard label="In date filter" value={totalInView || count} />
+        <StatCard label="Total leads" value={count} />
       </div>
 
-      <div className="rounded-2xl bg-white p-4 shadow-card dark:bg-slate-900">
-        <h2 className="mb-3 text-sm font-extrabold">Leads by date — kis se related</h2>
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
+        <h2 className="mb-3 text-sm font-semibold text-ink">Leads by date</h2>
         {byDate.length === 0 ? (
           <p className="text-sm text-slate-500">Is filter mein koi lead nahi.</p>
         ) : (

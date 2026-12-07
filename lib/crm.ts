@@ -146,6 +146,62 @@ export function canManageCrmSettings(role?: string) {
   return role === "admin";
 }
 
+export type SalesPerfRow = {
+  employee_id_pk: number;
+  name: string;
+  employee_id: string;
+  role: string;
+  department: string;
+  assigned: number;
+  new: number;
+  contacted: number;
+  interested: number;
+  hot: number;
+  warm: number;
+  cold: number;
+  followups: number;
+  pending_followups: number;
+  overdue_followups: number;
+  converted: number;
+  lost: number;
+  total_calls: number;
+  connected_calls: number;
+  not_connected_calls: number;
+  call_duration_seconds: number;
+  conversion_rate: number;
+  revenue: number;
+  lead_target: number;
+  conversion_target: number;
+  revenue_target: number;
+  target_achievement: number;
+  overall_score?: number;
+  rank_overall?: number;
+};
+
+export const CALL_TYPES = [
+  ["outgoing", "Outgoing"],
+  ["incoming", "Incoming"],
+];
+
+export const CALL_OUTCOMES = [
+  ["connected", "Connected"],
+  ["not_connected", "Not Connected"],
+  ["busy", "Busy"],
+  ["no_answer", "No Answer"],
+  ["switched_off", "Switched Off"],
+  ["wrong_number", "Wrong Number"],
+  ["interested", "Interested"],
+  ["not_interested", "Not Interested"],
+  ["callback", "Call Back Requested"],
+];
+
+export function formatCallDuration(seconds?: number | null) {
+  if (seconds == null) return "—";
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}m ${s}s`;
+}
+
 export function canConvertLead(lead: Lead, role?: string) {
   if (lead.status === "won") return false;
   if (role === "digital_marketing") return false;

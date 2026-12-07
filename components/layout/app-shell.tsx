@@ -10,26 +10,32 @@ import {
   Building2,
   CalendarCheck,
   CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
   FileStack,
   FileText,
+  Flame,
   FolderOpen,
   IndianRupee,
   LayoutDashboard,
   LogOut,
+  Menu,
   Package,
   PanelTop,
+  Phone,
+  Search,
   Settings,
   Shield,
   Sparkles,
   Store,
+  Target,
   UserCog,
   Users,
   Warehouse,
   Wrench,
-  Menu,
   X,
-  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -38,6 +44,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { User } from "@/lib/types";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Breadcrumbs } from "@/components/ui/page";
 
 type NavItem = {
   href: string;
@@ -60,26 +67,28 @@ const GROUPS: NavGroup[] = [
     ],
   },
   {
-    title: "CRM",
+    title: "CRM Workspace",
     items: [
-      { href: "/crm", label: "CRM Dashboard", icon: LayoutDashboard, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
+      { href: "/crm", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
       { href: "/crm/leads", label: "All Leads", salesLabel: "My Leads", icon: Users, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
       { href: "/crm/leads/new", label: "Add Lead", icon: ClipboardList, roles: ["admin", "sales", "manager", "digital_marketing", "counselling"] },
-      { href: "/crm/upload", label: "Bulk Add Leads", icon: FileStack, roles: ["admin", "manager", "digital_marketing", "sales", "counselling"] },
+      { href: "/crm/upload", label: "Bulk Import", icon: FileStack, roles: ["admin", "manager", "digital_marketing", "sales", "counselling"] },
+      { href: "/crm/pipeline", label: "Sales Pipeline", icon: PanelTop, roles: ["admin", "md", "sales", "manager", "counselling"] },
       { href: "/crm/followups", label: "Follow-ups", icon: CalendarCheck, roles: ["admin", "md", "sales", "manager", "counselling"] },
-      { href: "/crm/pipeline", label: "Pipeline", icon: PanelTop, roles: ["admin", "md", "sales", "manager", "counselling"] },
       { href: "/crm/assignment", label: "Assignment", icon: UserCog, roles: ["admin", "manager"] },
-      { href: "/crm/sales-team", label: "Sales Team", icon: Users, roles: ["admin", "md", "manager"] },
+      { href: "/crm/sales-team", label: "Sales Team", salesLabel: "My Performance", icon: Users, roles: ["admin", "md", "manager", "sales", "counselling"] },
+      { href: "/crm/hot-leads", label: "Hot Leads", icon: Flame, roles: ["admin", "md", "manager", "sales", "counselling"] },
+      { href: "/crm/calling", label: "Calling", icon: Phone, roles: ["admin", "md", "manager", "sales", "counselling"] },
+      { href: "/crm/targets", label: "Targets", icon: Target, roles: ["admin", "md", "manager"] },
       { href: "/crm/campaigns", label: "Campaigns", icon: Sparkles, roles: ["admin", "md", "manager", "digital_marketing"] },
-      { href: "/crm/marketing", label: "Marketing Team", icon: Sparkles, roles: ["admin", "md", "manager", "digital_marketing"] },
-      { href: "/crm/reports", label: "Reports", icon: BarChart3, roles: ["admin", "md", "manager", "sales"] },
-      { href: "/crm/settings", label: "CRM Settings", icon: Settings, roles: ["admin"] },
+      { href: "/crm/marketing", label: "Marketing", icon: BarChart3, roles: ["admin", "md", "manager", "digital_marketing"] },
+      { href: "/crm/reports", label: "Reports & Analytics", icon: BarChart3, roles: ["admin", "md", "manager", "sales"] },
     ],
   },
   {
     title: "Sales",
     items: [
-      { href: "/dealers", label: "Dealers", salesLabel: "My Dealers", icon: Store, roles: ["admin", "sales", "accountant"] },
+      { href: "/dealers", label: "Dealers / Customers", salesLabel: "My Dealers", icon: Store, roles: ["admin", "sales", "accountant"] },
       { href: "/invoices", label: "Quotations / PI", salesLabel: "My PIs", accountantLabel: "All PIs", icon: FileText, roles: ["admin", "sales", "accountant"] },
       { href: "/price-list", label: "Price List", icon: IndianRupee, roles: ["admin", "sales", "accountant"] },
     ],
@@ -96,14 +105,13 @@ const GROUPS: NavGroup[] = [
   {
     title: "Finance",
     items: [
-      { href: "/payments", label: "Payments & Collection", icon: IndianRupee, roles: ["admin", "accountant", "sales"] },
-      { href: "/reports", label: "Reports", salesLabel: "My Reports", accountantLabel: "Accounts Reports", icon: BarChart3, roles: ["admin", "sales", "accountant"] },
+      { href: "/payments", label: "Orders & Payments", icon: IndianRupee, roles: ["admin", "accountant", "sales"] },
+      { href: "/reports", label: "Finance Reports", salesLabel: "My Reports", accountantLabel: "Accounts Reports", icon: BarChart3, roles: ["admin", "sales", "accountant"] },
     ],
   },
   {
     title: "People",
     items: [
-      { href: "/team", label: "Team Manage", icon: UserCog, roles: ["admin"] },
       { href: "/hr", label: "HR & Leave", icon: Briefcase, roles: ["admin", "hr", "manager", "sales", "accountant", "technician"] },
       { href: "/payroll", label: "Payroll", icon: FileStack, roles: ["admin", "hr", "accountant"] },
       { href: "/attendance", label: "Attendance", icon: CalendarCheck, roles: ["admin", "sales", "accountant", "hr", "manager", "technician"] },
@@ -124,6 +132,13 @@ const GROUPS: NavGroup[] = [
       { href: "/public-page", label: "Public page", icon: PanelTop, roles: ["admin"] },
       { href: "/documents", label: "Documents", icon: FolderOpen, roles: ["admin", "hr", "accountant", "manager"] },
       { href: "/settings", label: "Company Settings", icon: Settings, roles: ["admin"] },
+    ],
+  },
+  {
+    title: "Administration",
+    items: [
+      { href: "/crm/settings", label: "CRM Settings", icon: Settings, roles: ["admin"] },
+      { href: "/team", label: "Employee Permissions", icon: UserCog, roles: ["admin"] },
       { href: "/activity", label: "Activity Logs", icon: Activity, roles: ["admin"] },
     ],
   },
@@ -135,13 +150,50 @@ function navLabel(item: NavItem, role: string) {
   return item.label;
 }
 
+function crumbsFor(pathname: string): { href?: string; label: string }[] {
+  const map: Record<string, string> = {
+    dashboard: "Dashboard",
+    crm: "CRM",
+    leads: "Leads",
+    new: "Add Lead",
+    upload: "Bulk Import",
+    pipeline: "Pipeline",
+    followups: "Follow-ups",
+    assignment: "Assignment",
+    "sales-team": "Sales Team",
+    "hot-leads": "Hot Leads",
+    calling: "Calling",
+    targets: "Targets",
+    campaigns: "Campaigns",
+    marketing: "Marketing",
+    reports: "Reports",
+    settings: "Settings",
+    dealers: "Dealers",
+    invoices: "Quotations",
+    payments: "Payments",
+    team: "Team",
+    activity: "Activity",
+  };
+  const parts = pathname.split("/").filter(Boolean);
+  const items: { href?: string; label: string }[] = [{ href: "/dashboard", label: "Home" }];
+  let acc = "";
+  parts.forEach((part, i) => {
+    acc += `/${part}`;
+    const label = map[part] || (part.match(/^\d+$/) ? "Details" : part.replace(/-/g, " "));
+    items.push(i === parts.length - 1 ? { label } : { href: acc, label });
+  });
+  return items;
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [unread, setUnread] = useState(0);
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
+  const [q, setQ] = useState("");
 
   useEffect(() => {
     const u = getStoredUser();
@@ -154,6 +206,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return;
     }
     setUser(u);
+    const saved = localStorage.getItem("spars_sidebar");
+    if (saved === "1") setCollapsed(true);
   }, [router]);
 
   useEffect(() => {
@@ -177,57 +231,53 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 
   if (!user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center text-slate-500 dark:bg-slate-950 dark:text-slate-400">
-        Loading SPARS ERP…
-      </div>
-    );
+    return <div className="flex min-h-screen items-center justify-center text-muted">Loading workspace…</div>;
   }
 
+  const width = collapsed ? "lg:w-[72px]" : "lg:w-64";
+  const pad = collapsed ? "lg:pl-[72px]" : "lg:pl-64";
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="min-h-screen bg-canvas dark:bg-slate-950">
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col erp-gradient text-white transition-transform lg:translate-x-0",
-          open ? "translate-x-0" : "-translate-x-full"
+          "fixed inset-y-0 left-0 z-40 flex flex-col bg-navy text-white transition-all lg:translate-x-0",
+          width,
+          open ? "translate-x-0 w-64" : "-translate-x-full w-64"
         )}
       >
-        <div className="flex items-center gap-3 px-5 py-5">
-          <img src="/kalpna-logo.jpg" alt="Kalpna Traders" className="h-12 w-12 rounded-xl bg-white object-contain p-0.5" />
-          <div>
-            <p className="text-sm font-extrabold tracking-wide">Kalpna Traders</p>
-            <p className="text-[11px] text-blue-100">SPARS ERP · Company OS</p>
-          </div>
-          <button className="ml-auto lg:hidden" onClick={() => setOpen(false)}>
-            <X size={18} />
-          </button>
+        <div className={cn("flex items-center gap-3 border-b border-white/10 px-4 py-4", collapsed && "lg:justify-center lg:px-2")}>
+          <img src="/kalpna-logo.jpg" alt="Kalpna Traders" className="h-9 w-9 rounded-lg bg-white object-contain p-0.5" />
+          {(!collapsed || open) && (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold">Kalpna Traders</p>
+              <p className="text-[10px] text-white/60">Enterprise CRM</p>
+            </div>
+          )}
+          <button className="ml-auto lg:hidden" onClick={() => setOpen(false)}><X size={16} /></button>
         </div>
-        <nav className="mt-1 flex-1 space-y-1 overflow-y-auto px-3 pb-4">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
           {groups.map((group) => {
             const groupActive = group.items.some((item) =>
-              item.href === "/crm" ? pathname === "/crm" || pathname.startsWith("/crm/") : pathname === item.href || pathname.startsWith(item.href + "/")
+              item.href === "/crm"
+                ? pathname === "/crm"
+                : pathname === item.href || pathname.startsWith(item.href + "/")
             );
-            const expanded = openMenus[group.title] ?? groupActive;
+            const expanded = collapsed && !open ? false : (openMenus[group.title] ?? groupActive);
             return (
-              <div key={group.title} className="rounded-xl">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenMenus((prev) => ({
-                      ...prev,
-                      [group.title]: !(prev[group.title] ?? groupActive),
-                    }))
-                  }
-                  className={cn(
-                    "flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-bold",
-                    groupActive ? "bg-white/15 text-white" : "text-blue-100 hover:bg-white/10"
-                  )}
-                >
-                  {group.title}
-                  <ChevronDown size={16} className={cn("transition", expanded ? "rotate-180" : "")} />
-                </button>
-                {expanded && (
-                  <div className="mb-1 mt-0.5 space-y-0.5 pl-1">
+              <div key={group.title}>
+                {(!collapsed || open) && (
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenus((prev) => ({ ...prev, [group.title]: !(prev[group.title] ?? groupActive) }))}
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/50 hover:text-white/80"
+                  >
+                    {group.title}
+                    <ChevronDown size={12} className={cn(expanded && "rotate-180")} />
+                  </button>
+                )}
+                {(expanded || (collapsed && !open)) && (
+                  <div className="space-y-0.5">
                     {group.items.map((item) => {
                       const active =
                         item.href === "/crm"
@@ -238,14 +288,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <Link
                           key={item.href}
                           href={item.href}
+                          title={navLabel(item, user.role)}
                           onClick={() => setOpen(false)}
                           className={cn(
-                            "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition",
-                            active ? "bg-white text-navy shadow-sm" : "text-blue-100 hover:bg-white/10"
+                            "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium",
+                            active ? "bg-white text-navy" : "text-white/75 hover:bg-white/10 hover:text-white",
+                            collapsed && !open && "lg:justify-center lg:px-0"
                           )}
                         >
-                          <Icon size={16} />
-                          {navLabel(item, user.role)}
+                          <Icon size={16} className="shrink-0" />
+                          {(!collapsed || open) && <span className="truncate">{navLabel(item, user.role)}</span>}
                         </Link>
                       );
                     })}
@@ -255,46 +307,76 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="m-3 rounded-xl bg-white/10 p-3">
-          <p className="text-sm font-semibold">{user.name}</p>
-          <p className="text-[11px] capitalize text-blue-100">
-            {user.role.replace("_", " ")}
-            {user.employee_id ? ` · ${user.employee_id}` : ""}
-          </p>
+        <div className="border-t border-white/10 p-3">
           <button
-            className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-white/15 py-2 text-xs font-semibold hover:bg-white/25"
+            type="button"
+            className="mb-2 hidden w-full items-center justify-center rounded-md py-1.5 text-white/60 hover:bg-white/10 lg:flex"
             onClick={() => {
-              clearSession();
-              router.replace("/");
+              const next = !collapsed;
+              setCollapsed(next);
+              localStorage.setItem("spars_sidebar", next ? "1" : "0");
             }}
           >
-            <LogOut size={14} /> Sign out
+            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
           </button>
+          {(!collapsed || open) && (
+            <div className="rounded-lg bg-white/10 px-3 py-2">
+              <p className="truncate text-sm font-semibold">{user.name}</p>
+              <p className="truncate text-[11px] capitalize text-white/60">
+                {user.role.replace("_", " ")}
+                {user.employee_id ? ` · ${user.employee_id}` : ""}
+              </p>
+              <button
+                className="mt-2 flex w-full items-center justify-center gap-2 rounded-md bg-white/10 py-1.5 text-xs font-semibold hover:bg-white/20"
+                onClick={() => { clearSession(); router.replace("/"); }}
+              >
+                <LogOut size={12} /> Sign out
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
-      <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90">
-          <button className="rounded-lg p-2 hover:bg-slate-100 dark:hover:bg-slate-800 lg:hidden" onClick={() => setOpen(true)}>
-            <Menu size={20} />
+      <div className={cn("transition-[padding]", pad)}>
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900">
+          <button className="rounded-md p-2 hover:bg-slate-100 lg:hidden" onClick={() => setOpen(true)}>
+            <Menu size={18} />
           </button>
-          <div className="text-sm font-semibold text-navy dark:text-white">Kalpna Traders</div>
+          <div className="hidden min-w-0 flex-1 md:block">
+            <Breadcrumbs items={crumbsFor(pathname)} />
+          </div>
+          <form
+            className="relative hidden max-w-sm flex-1 md:block"
+            onSubmit={(e) => {
+              e.preventDefault();
+              router.push(q.trim() ? `/crm/leads?q=${encodeURIComponent(q.trim())}` : "/crm/leads");
+            }}
+          >
+            <Search size={14} className="pointer-events-none absolute left-3 top-2.5 text-muted" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search leads…"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-sm text-ink placeholder:text-muted focus:border-electric focus:bg-white focus:outline-none"
+            />
+          </form>
           <div className="ml-auto flex items-center gap-2">
             <Link href="/notifications" className="relative rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800">
-              <Bell size={16} />
+              <Bell size={15} />
               {unread > 0 && (
-                <span className="absolute -right-1 -top-1 min-w-[16px] rounded-full bg-rose-600 px-1 text-center text-[10px] font-bold text-white">
+                <span className="absolute -right-1 -top-1 min-w-[16px] rounded-full bg-red-600 px-1 text-center text-[10px] font-bold text-white">
                   {unread > 9 ? "9+" : unread}
                 </span>
               )}
             </Link>
             <ThemeToggle />
-            <div className="hidden text-xs text-slate-500 dark:text-slate-400 sm:block">
-              {user.name} · {user.employee_id || user.role}
+            <div className="hidden text-right sm:block">
+              <p className="text-xs font-semibold text-ink">{user.name}</p>
+              <p className="text-[11px] capitalize text-muted">{user.role.replace("_", " ")}{user.employee_id ? ` · ${user.employee_id}` : ""}</p>
             </div>
           </div>
         </header>
-        <main className="p-4 md:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto max-w-[1400px] p-4 md:p-6">{children}</main>
       </div>
     </div>
   );

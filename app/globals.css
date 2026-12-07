@@ -3,8 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --navy: #0a2540;
+  --navy: #173b65;
   --electric: #2563eb;
+  --canvas: #f5f7fa;
+  --ink: #172b4d;
+  --muted: #64748b;
 }
 
 html,
@@ -13,39 +16,35 @@ body {
 }
 
 body {
-  @apply bg-slate-50 text-navy antialiased dark:bg-slate-950 dark:text-slate-100;
+  @apply bg-canvas text-ink antialiased dark:bg-slate-950 dark:text-slate-100;
 }
 
 .erp-gradient {
-  background: linear-gradient(135deg, #0a2540 0%, #12355a 50%, #1d4ed8 100%);
+  background: #173b65;
 }
 
 .stat-card {
-  @apply rounded-2xl border border-slate-100 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900;
+  @apply rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-card dark:border-slate-800 dark:bg-slate-900;
 }
 
 .table-wrap {
-  @apply overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900;
+  @apply overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900;
 }
 
 .excel-sheet {
-  @apply w-full min-w-max border-collapse text-xs;
+  @apply w-full min-w-max border-collapse text-[13px];
 }
 
 .excel-sheet th {
-  @apply sticky top-0 z-10 whitespace-nowrap border border-slate-200 bg-[#e7e6e6] px-2 py-1.5 text-left font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200;
+  @apply sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-muted dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300;
 }
 
 .excel-sheet td {
-  @apply max-w-[220px] truncate whitespace-nowrap border border-slate-200 bg-white px-2 py-1 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100;
-}
-
-.excel-sheet tr:nth-child(even) td {
-  @apply bg-[#f8f8f8] dark:bg-slate-900/80;
+  @apply max-w-[240px] truncate whitespace-nowrap border-b border-slate-100 bg-white px-3 py-2 text-ink dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100;
 }
 
 .excel-sheet tr:hover td {
-  @apply bg-blue-50 dark:bg-slate-800;
+  @apply bg-slate-50 dark:bg-slate-800;
 }
 
 input[type="date"]::-webkit-calendar-picker-indicator {

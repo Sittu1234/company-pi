@@ -20,11 +20,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CategoryFilter } from "@/components/crm/category-filter";
+import { ChartFrame, EmptyState, PageHeader, Panel, StatCard } from "@/components/ui/page";
 import { api } from "@/lib/api";
-import { BusinessCategory, CrmDashboard, canImportLeads } from "@/lib/crm";
+import { BusinessCategory, CrmDashboard, FollowUpRow, canImportLeads } from "@/lib/crm";
 import { getStoredUser } from "@/lib/auth";
+import { Paginated } from "@/lib/types";
+import type { Lead } from "@/lib/enterprise";
+import { formatDateTime } from "@/lib/utils";
 
-const COLORS = ["#2563eb", "#0a2540", "#10b981", "#f59e0b", "#e11d48", "#7c3aed"];
+const COLORS = ["#173B65", "#2563EB", "#16A34A", "#D97706", "#DC2626", "#64748B"];
 
 function iso(d: Date) {
   return d.toLocaleDateString("en-CA");
@@ -72,6 +76,9 @@ export default function CrmDashboardPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [data, setData] = useState<CrmDashboard | null>(null);
+  const [recent, setRecent] = useState<Lead[]>([]);
+  const [upcoming, setUpcoming] = useState<FollowUpRow[]>([]);
+  const [overdue, setOverdue] = useState<FollowUpRow[]>([]);
   const role = getStoredUser()?.role;
 
   function load(next = slug, from = dateFrom, to = dateTo) {
@@ -86,36 +93,35 @@ export default function CrmDashboardPage() {
   useEffect(() => {
     api<BusinessCategory[]>("/api/erp/crm-categories/").then(setCats).catch(() => {});
     load("all");
+    api<Paginated<Lead>>("/api/erp/leads/?page_size=8").then((d) => setRecent(d.results || [])).catch(() => {});
+    api<Paginated<FollowUpRow>>("/api/erp/followups/?bucket=upcoming&page_size=6").then((d) => setUpcoming(d.results || [])).catch(() => {});
+    api<Paginated<FollowUpRow>>("/api/erp/followups/?bucket=overdue&page_size=6").then((d) => setOverdue(d.results || [])).catch(() => {});
   }, []);
 
   const kpis = data
     ? [
         ["Total Leads", data.total],
-        ["Today's Leads", data.today],
         ["New Leads", data.new],
-        ["Contacted", data.contacted],
-        ["Interested", data.interested],
         ["Hot Leads", data.hot],
         ["Follow-ups Due", data.followups_due],
-        ["Overdue Follow-ups", data.followups_overdue ?? 0],
         ["Converted", data.converted],
         ["Lost", data.lost],
-        ["Conversion Rate", `${data.conversion_rate ?? 0}%`],
       ]
     : [];
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-navy dark:text-white">CRM Dashboard</h1>
-          <p className="text-sm text-slate-500">Live lead analytics for Kalpna Traders business categories</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/crm/leads/new"><Button>Add lead</Button></Link>
-          {canImportLeads(role) && <Link href="/crm/upload"><Button variant="outline">Bulk upload</Button></Link>}
-        </div>
-      </div>
+      <PageHeader
+        title="CRM Dashboard"
+        description="Executive view of Kalpna Traders leads, conversion and follow-ups."
+        actions={
+          <>
+            <Button type="button" variant="outline" onClick={() => load()}>Refresh</Button>
+            <Link href="/crm/leads/new"><Button>Add lead</Button></Link>
+            {canImportLeads(role) && <Link href="/crm/upload"><Button variant="outline">Bulk import</Button></Link>}
+          </>
+        }
+      />
       <CategoryFilter
         categories={cats}
         value={slug}
@@ -151,87 +157,89 @@ export default function CrmDashboardPage() {
           </>
         )}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         {kpis.map(([label, value]) => (
-          <div key={String(label)} className="stat-card">
-            <p className="text-xs uppercase text-slate-500">{label}</p>
-            <p className="text-2xl font-extrabold">{value}</p>
-          </div>
+          <StatCard key={String(label)} label={String(label)} value={value} />
         ))}
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="stat-card"><p className="text-xs uppercase text-slate-500">Today</p><p className="text-xl font-extrabold">{data?.today ?? 0}</p></div>
-        <div className="stat-card"><p className="text-xs uppercase text-slate-500">This week</p><p className="text-xl font-extrabold">{data?.week ?? 0}</p></div>
-        <div className="stat-card"><p className="text-xs uppercase text-slate-500">This month · conversion {data?.conversion_rate ?? 0}%</p><p className="text-xl font-extrabold">{data?.month ?? 0}</p></div>
-      </div>
+      <p className="text-xs text-muted">Today {data?.today ?? 0} · This week {data?.week ?? 0} · This month {data?.month ?? 0} · Conversion {data?.conversion_rate ?? 0}%</p>
       <div className="grid gap-4 lg:grid-cols-2">
-        <ChartCard title="Daily lead generation">
-          <BarChart data={data?.daily || []}>
-            <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" hide /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="count" fill="#2563eb" radius={4} />
-          </BarChart>
-        </ChartCard>
-        <ChartCard title="Monthly lead generation">
-          <BarChart data={data?.monthly || []}>
-            <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="month" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="count" fill="#0a2540" radius={4} />
-          </BarChart>
-        </ChartCard>
-        <ChartCard title="Category-wise leads">
-          <PieChart>
-            <Pie data={(data?.by_category || []).map((r) => ({ name: r.category__name || "Uncategorised", value: r.count }))} dataKey="value" nameKey="name" outerRadius={90}>
-              {(data?.by_category || []).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-            </Pie>
-            <Tooltip />
-          </PieChart>
-        </ChartCard>
-        <ChartCard title="Source-wise leads">
-          <BarChart data={(data?.by_source || []).map((r) => ({ source: r.source || "other", count: r.count }))}>
-            <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="source" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="count" fill="#10b981" radius={4} />
-          </BarChart>
-        </ChartCard>
-        <ChartCard title="Lead conversion funnel">
-          <FunnelChart>
-            <Tooltip />
-            <Funnel dataKey="count" data={data?.funnel || []} isAnimationActive>
-              <LabelList position="right" fill="#0a2540" stroke="none" dataKey="label" />
-            </Funnel>
-          </FunnelChart>
-        </ChartCard>
+        <ChartFrame title="Lead generation trend">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data?.daily || []}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="date" hide /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="count" fill="#2563EB" radius={3} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartFrame>
+        <ChartFrame title="Category performance">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie data={(data?.by_category || []).map((r) => ({ name: r.category__name || "Uncategorised", value: r.count }))} dataKey="value" nameKey="name" outerRadius={90}>
+                {(data?.by_category || []).map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+              </Pie>
+              <Tooltip />
+            </PieChart>
+          </ResponsiveContainer>
+        </ChartFrame>
+        <ChartFrame title="Source performance">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={(data?.by_source || []).map((r) => ({ source: r.source || "other", count: r.count }))}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" /><XAxis dataKey="source" /><YAxis allowDecimals={false} /><Tooltip /><Bar dataKey="count" fill="#173B65" radius={3} />
+            </BarChart>
+          </ResponsiveContainer>
+        </ChartFrame>
+        <ChartFrame title="Sales funnel">
+          <ResponsiveContainer width="100%" height="100%">
+            <FunnelChart>
+              <Tooltip />
+              <Funnel dataKey="count" data={data?.funnel || []} isAnimationActive={false}>
+                <LabelList position="right" fill="#172B4D" stroke="none" dataKey="label" />
+              </Funnel>
+            </FunnelChart>
+          </ResponsiveContainer>
+        </ChartFrame>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <TableCard title="Source-wise distribution" rows={(data?.by_source || []).map((r) => [r.source, r.count])} />
-        <TableCard title="Campaign performance" rows={(data?.by_campaign || []).map((r) => [r.campaign_name, r.count])} />
-        <TableCard title="Sales executive performance" rows={(data?.sales_performance || []).map((r) => [r.assigned_to__name, `${r.converted}/${r.total}`])} />
-        <TableCard title="Digital marketing performance" rows={(data?.marketing_performance || []).map((r) => [r.created_by__name, `${r.converted}/${r.total}`])} />
+      <Panel title="Employee performance">
+        {(data?.sales_performance || []).length === 0 ? <EmptyState title="No assigned leads yet" /> : (
+          <ul className="divide-y divide-slate-100 text-sm">
+            {(data?.sales_performance || []).map((r) => (
+              <li key={r.assigned_to__id} className="flex justify-between py-2">
+                <span>{r.assigned_to__name}</span>
+                <span className="font-semibold text-ink">{r.converted}/{r.total} converted</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title="Recent leads" action={<Link href="/crm/leads" className="text-xs font-semibold text-electric">View all</Link>}>
+          {recent.length === 0 ? <EmptyState title="No leads" /> : (
+            <ul className="space-y-2 text-sm">
+              {recent.map((l) => (
+                <li key={l.id}><Link className="font-medium text-navy hover:underline" href={`/crm/leads/${l.id}`}>{l.company_name}</Link><div className="text-xs text-muted">{l.lead_number} · {l.status}</div></li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title="Upcoming follow-ups" action={<Link href="/crm/followups" className="text-xs font-semibold text-electric">Open</Link>}>
+          {upcoming.length === 0 ? <EmptyState title="Nothing upcoming" /> : (
+            <ul className="space-y-2 text-sm">
+              {upcoming.map((r) => (
+                <li key={r.id}><Link href={`/crm/leads/${r.lead}`} className="font-medium text-navy">{r.company_name}</Link><div className="text-xs text-muted">{formatDateTime(r.due_at)}</div></li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <Panel title="Overdue follow-ups">
+          {overdue.length === 0 ? <EmptyState title="No overdue items" /> : (
+            <ul className="space-y-2 text-sm">
+              {overdue.map((r) => (
+                <li key={r.id}><Link href={`/crm/leads/${r.lead}`} className="font-medium text-navy">{r.company_name}</Link><div className="text-xs text-red-600">{formatDateTime(r.due_at)}</div></li>
+              ))}
+            </ul>
+          )}
+        </Panel>
       </div>
-    </div>
-  );
-}
-
-function ChartCard({ title, children }: { title: string; children: React.ReactElement }) {
-  return (
-    <div className="rounded-2xl bg-white p-4 shadow-card dark:bg-slate-900">
-      <h3 className="mb-3 text-sm font-bold">{title}</h3>
-      <div className="h-64">
-        <ResponsiveContainer width="100%" height="100%">{children}</ResponsiveContainer>
-      </div>
-    </div>
-  );
-}
-
-function TableCard({ title, rows }: { title: string; rows: (string | number)[][] }) {
-  return (
-    <div className="rounded-2xl bg-white p-4 shadow-card dark:bg-slate-900">
-      <h3 className="mb-3 text-sm font-bold">{title}</h3>
-      {rows.length === 0 ? <p className="text-sm text-slate-500">No data yet.</p> : (
-        <ul className="space-y-2 text-sm">
-          {rows.map((r) => (
-            <li key={String(r[0])} className="flex justify-between border-b border-slate-100 py-1 dark:border-slate-800">
-              <span className="capitalize">{r[0] || "—"}</span>
-              <span className="font-semibold">{r[1]}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }
