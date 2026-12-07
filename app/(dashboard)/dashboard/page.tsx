@@ -22,6 +22,7 @@ import {
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { captureGps } from "@/lib/attendance";
 import { formatINR, formatDateTime, formatTime } from "@/lib/utils";
 import { canManageCompany, canWriteInvoices, getStoredUser, isAccountant, isSales } from "@/lib/auth";
 import { toast } from "sonner";
@@ -85,9 +86,19 @@ export default function DashboardPage() {
     load();
   }, []);
 
+  async function gpsBody() {
+    const g = await captureGps();
+    return JSON.stringify({
+      latitude: g.latitude,
+      longitude: g.longitude,
+      accuracy: g.accuracy,
+      client_timestamp: new Date(g.timestamp).toISOString(),
+    });
+  }
+
   async function checkIn() {
     try {
-      await api("/api/attendance/check_in/", { method: "POST" });
+      await api("/api/attendance/check_in/", { method: "POST", body: await gpsBody() });
       toast.success("Checked in");
       load();
     } catch (err) {
@@ -97,7 +108,7 @@ export default function DashboardPage() {
 
   async function checkOut() {
     try {
-      await api("/api/attendance/check_out/", { method: "POST" });
+      await api("/api/attendance/check_out/", { method: "POST", body: await gpsBody() });
       toast.success("Checked out");
       load();
     } catch (err) {

@@ -59,6 +59,14 @@ export function canManageCompany(role?: string) {
   return role === "admin";
 }
 
+export function canReviewAttendance(role?: string) {
+  return role === "admin" || role === "md" || role === "hr" || role === "manager";
+}
+
+export function canConfigureAttendance(role?: string) {
+  return role === "admin" || role === "hr";
+}
+
 export function isSales(role?: string) {
   return role === "sales";
 }

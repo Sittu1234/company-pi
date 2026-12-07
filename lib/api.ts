@@ -92,6 +92,10 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
 
 export async function downloadFile(path: string, filename: string) {
   const res = await api<Response>(path, { raw: true });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new ApiError(text || "Download failed", res.status, text);
+  }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

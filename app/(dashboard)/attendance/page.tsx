@@ -1,14 +1,64 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/card";
-import { api } from "@/lib/api";
-import { canManageCompany, getStoredUser } from "@/lib/auth";
-import { formatDate, formatTime, todayISO } from "@/lib/utils";
+import { GpsMap } from "@/components/attendance/gps-map";
+import { api, downloadFile } from "@/lib/api";
+import { captureGps, formatMinutes } from "@/lib/attendance";
+import { canConfigureAttendance, canReviewAttendance, getStoredUser } from "@/lib/auth";
+import { formatDate, formatDateTime, formatTime, todayISO } from "@/lib/utils";
+
+type EventRow = {
+  id: number;
+  event_type: string;
+  marked_at: string;
+  latitude?: string | null;
+  longitude?: string | null;
+  accuracy_m?: number | null;
+  address?: string;
+  distance_m?: number | null;
+  inside_geofence?: boolean;
+  gps_status?: string;
+  office_name?: string;
+  office_lat?: string | null;
+  office_lng?: string | null;
+  flagged?: boolean;
+  flag_reason?: string;
+  source?: string;
+};
+
+type Settings = {
+  morning_time: string;
+  midday_time: string;
+  evening_time: string;
+  grace_minutes: number;
+  early_checkout_grace_minutes: number;
+  half_day_hours: string;
+  require_gps: boolean;
+  max_accuracy_m: number;
+  allow_correction_requests: boolean;
+  morning_open: string;
+  morning_close: string;
+  midday_open: string;
+  midday_close: string;
+  evening_open: string;
+  evening_close: string;
+  geocoding_provider: string;
+};
+
+type Office = {
+  id: number;
+  name: string;
+  address: string;
+  latitude: string;
+  longitude: string;
+  radius_m: number;
+  is_active: boolean;
+};
 
 type RosterRow = {
   id: number | null;
@@ -16,24 +66,33 @@ type RosterRow = {
   user_name: string;
   employee_id: string | null;
   user_role: string;
-  mobile: string;
+  department: string;
   date: string;
   check_in: string | null;
+  midday_at: string | null;
   check_out: string | null;
+  morning_event: EventRow | null;
+  midday_event: EventRow | null;
+  evening_event: EventRow | null;
+  working_minutes: number;
+  is_late: boolean;
+  late_minutes: number;
+  missing_events: string;
+  gps_status: string;
   status: string;
-  notes: string;
+  office_name: string;
 };
 
-type Roster = {
+type Correction = {
+  id: number;
+  user_name: string;
+  employee_id: string;
   date: string;
-  counts: Record<string, number>;
-  rows: RosterRow[];
-};
-
-type Summary = {
-  year: number;
-  month: number;
-  rows: { user: number; name: string; employee_id: string; present: number; absent: number; leave: number; half_day: number }[];
+  event_type: string;
+  reason: string;
+  status: string;
+  remarks: string;
+  requested_time: string | null;
 };
 
 const statusTone: Record<string, "green" | "rose" | "amber" | "slate" | "blue"> = {
@@ -42,204 +101,504 @@ const statusTone: Record<string, "green" | "rose" | "amber" | "slate" | "blue"> 
   leave: "amber",
   half_day: "blue",
   holiday: "slate",
+  weekly_off: "slate",
   unmarked: "slate",
+  ok: "green",
+  outside: "rose",
+  inaccurate: "amber",
+  suspect: "amber",
+  unavailable: "slate",
 };
+
+function t5(v?: string | null) {
+  return v ? String(v).slice(0, 5) : "—";
+}
 
 export default function AttendancePage() {
   const router = useRouter();
+  const user = getStoredUser();
+  const role = user?.role;
+  const isReviewer = canReviewAttendance(role);
+  const isConfig = canConfigureAttendance(role);
+  const [tab, setTab] = useState<"today" | "roster" | "history" | "corrections" | "settings" | "reports">("today");
+  const [clock, setClock] = useState(new Date());
   const [date, setDate] = useState(todayISO());
-  const [roster, setRoster] = useState<Roster | null>(null);
-  const [mine, setMine] = useState<{ check_in?: string; check_out?: string; status?: string } | null>(null);
-  const [ownRows, setOwnRows] = useState<{ id: number; date: string; check_in: string | null; check_out: string | null; status: string }[]>([]);
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [gpsPreview, setGpsPreview] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [todayPayload, setTodayPayload] = useState<{
+    attendance: { check_in?: string; check_out?: string; midday_at?: string; status?: string; is_late?: boolean; working_minutes?: number; missing_events?: string } | null;
+    events: EventRow[];
+    settings: Settings | null;
+    offices: Office[];
+    server_time?: string;
+  } | null>(null);
+  const [roster, setRoster] = useState<{ counts: Record<string, number>; rows: RosterRow[] } | null>(null);
+  const [filters, setFilters] = useState({ employee: "", role: "", status: "", office: "" });
+  const [detail, setDetail] = useState<EventRow | null>(null);
+  const [history, setHistory] = useState<{ rows: { id: number; date: string; check_in: string | null; check_out: string | null; midday_at?: string | null; status: string; working_minutes?: number }[]; events: EventRow[] } | null>(null);
+  const [corrections, setCorrections] = useState<Correction[]>([]);
+  const [corrForm, setCorrForm] = useState({ date: todayISO(), event_type: "check_in", reason: "", requested_time: "" });
+  const [offices, setOffices] = useState<Office[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [officeForm, setOfficeForm] = useState({ name: "Kalpna Traders", address: "", latitude: "", longitude: "", radius_m: "150" });
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const role = getStoredUser()?.role;
-  const isAdmin = canManageCompany(role);
-  const canUse = role === "admin" || role === "sales" || role === "accountant";
+  const [summary, setSummary] = useState<{ rows: { user: number; name: string; employee_id: string; present: number; absent: number; leave: number; half_day: number; late?: number }[] } | null>(null);
 
-  function loadToday() {
-    api<{ check_in?: string; check_out?: string; status?: string } | null>("/api/attendance/today/")
-      .then(setMine)
-      .catch(() => setMine(null));
+  useEffect(() => {
+    const id = setInterval(() => setClock(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (role === "dealer") {
+      router.replace("/portal");
+      return;
+    }
+    loadToday();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, router]);
+
+  useEffect(() => {
+    if (isReviewer && (tab === "roster" || tab === "today")) loadRoster();
+    if (tab === "history") loadHistory();
+    if (tab === "corrections") loadCorrections();
+    if (tab === "settings" && isConfig) loadSettings();
+    if (tab === "reports") {
+      api(`/api/attendance/summary/?year=${year}&month=${month}`).then((d) => setSummary(d as typeof summary)).catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, date, year, month, filters.employee, filters.role, filters.status, filters.office]);
+
+  async function loadToday() {
+    const data = await api<typeof todayPayload>("/api/attendance/today/").catch(() => null);
+    setTodayPayload(data);
+    if (data?.settings) setSettings(data.settings);
+    if (data?.offices) setOffices(data.offices);
   }
 
   function loadRoster() {
-    if (isAdmin) {
-      api<Roster>(`/api/attendance/roster/?date=${date}`).then(setRoster).catch(() => setRoster(null));
-    }
-    loadToday();
-    if (!isAdmin) {
-      api<{ results: { id: number; date: string; check_in: string | null; check_out: string | null; status: string }[] }>(
-        `/api/attendance/?page_size=40`
-      )
-        .then((d) => setOwnRows(d.results || []))
-        .catch(() => setOwnRows([]));
+    const q = new URLSearchParams({ date });
+    if (filters.role) q.set("role", filters.role);
+    if (filters.status) q.set("status", filters.status);
+    if (filters.office) q.set("office", filters.office);
+    if (filters.employee) q.set("employee", filters.employee);
+    api<{ counts: Record<string, number>; rows: RosterRow[] }>(`/api/attendance/roster/?${q}`)
+      .then(setRoster)
+      .catch(() => setRoster(null));
+  }
+
+  function loadHistory() {
+    const q = isReviewer ? `?from=${date}` : "";
+    api<typeof history>(`/api/attendance/history/${q}`)
+      .then(setHistory)
+      .catch(() => setHistory({ rows: [], events: [] }));
+  }
+
+  function loadCorrections() {
+    api<Correction[]>("/api/attendance/corrections/")
+      .then(setCorrections)
+      .catch(() => setCorrections([]));
+  }
+
+  async function loadSettings() {
+    const s = await api<Settings>("/api/attendance/settings/").catch(() => null);
+    if (s) setSettings(s);
+    const o = await api<Office[]>("/api/attendance/offices/").catch(() => []);
+    setOffices(o || []);
+  }
+
+  const eventsByType = useMemo(() => {
+    const map: Record<string, EventRow> = {};
+    for (const e of todayPayload?.events || []) map[e.event_type] = e;
+    return map;
+  }, [todayPayload]);
+
+  async function previewGps() {
+    try {
+      const g = await captureGps();
+      setGpsPreview({ lat: g.latitude, lng: g.longitude, acc: g.accuracy });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "GPS failed");
     }
   }
 
-  useEffect(() => {
-    if (role && !canUse) {
-      router.replace("/dashboard");
-      return;
+  async function punch(eventType: "check_in" | "midday" | "check_out") {
+    setBusy(eventType);
+    try {
+      const g = await captureGps();
+      setGpsPreview({ lat: g.latitude, lng: g.longitude, acc: g.accuracy });
+      await api("/api/attendance/mark_event/", {
+        method: "POST",
+        body: JSON.stringify({
+          event_type: eventType,
+          latitude: g.latitude,
+          longitude: g.longitude,
+          accuracy: g.accuracy,
+          client_timestamp: new Date(g.timestamp).toISOString(),
+        }),
+      });
+      toast.success("Attendance recorded");
+      await loadToday();
+      if (isReviewer) loadRoster();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not mark attendance");
+    } finally {
+      setBusy(null);
     }
-    loadRoster();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, router, role]);
-
-  useEffect(() => {
-    api<Summary>(`/api/attendance/summary/?year=${year}&month=${month}`).then(setSummary).catch(() => {});
-  }, [year, month]);
+  }
 
   async function mark(userId: number, status: string) {
-    await api("/api/attendance/mark/", {
-      method: "POST",
-      body: JSON.stringify({ user: userId, date, status }),
-    });
+    await api("/api/attendance/mark/", { method: "POST", body: JSON.stringify({ user: userId, date, status }) });
     toast.success("Attendance updated");
     loadRoster();
   }
 
-  async function checkIn() {
+  async function submitCorrection(e: React.FormEvent) {
+    e.preventDefault();
     try {
-      await api("/api/attendance/check_in/", { method: "POST" });
-      toast.success("Checked in");
-      loadRoster();
+      await api("/api/attendance/corrections/", {
+        method: "POST",
+        body: JSON.stringify({
+          ...corrForm,
+          requested_time: corrForm.requested_time || null,
+        }),
+      });
+      toast.success("Correction request submitted");
+      setCorrForm({ ...corrForm, reason: "" });
+      loadCorrections();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Check-in failed");
+      toast.error(err instanceof Error ? err.message : "Request failed");
     }
   }
 
-  async function checkOut() {
+  async function reviewCorr(id: number, decision: "approve" | "reject") {
+    const remarks = window.prompt(decision === "approve" ? "Approval remarks (optional)" : "Rejection remarks") || "";
     try {
-      await api("/api/attendance/check_out/", { method: "POST" });
-      toast.success("Checked out");
-      loadRoster();
+      await api(`/api/attendance/corrections/${id}/review/`, {
+        method: "POST",
+        body: JSON.stringify({ decision, remarks }),
+      });
+      toast.success(decision === "approve" ? "Approved" : "Rejected");
+      loadCorrections();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Check-out failed");
+      toast.error(err instanceof Error ? err.message : "Review failed");
     }
   }
 
-  const counts = roster?.counts;
+  async function saveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!settings) return;
+    await api("/api/attendance/settings/", { method: "PUT", body: JSON.stringify(settings) });
+    toast.success("Attendance rules saved");
+  }
+
+  async function saveOffice(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await api("/api/attendance/offices/", {
+        method: "POST",
+        body: JSON.stringify({
+          ...officeForm,
+          latitude: Number(officeForm.latitude),
+          longitude: Number(officeForm.longitude),
+          radius_m: Number(officeForm.radius_m),
+        }),
+      });
+      toast.success("Office location saved");
+      loadSettings();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not save office");
+    }
+  }
+
+  const s = todayPayload?.settings || settings;
+  const cards = [
+    {
+      key: "check_in" as const,
+      title: "Morning Check-in",
+      scheduled: s?.morning_time,
+      window: s ? `${t5(s.morning_open)}–${t5(s.morning_close)}` : "",
+      event: eventsByType.check_in,
+      label: "Check In",
+    },
+    {
+      key: "midday" as const,
+      title: "Midday Verification",
+      scheduled: s?.midday_time,
+      window: s ? `${t5(s.midday_open)}–${t5(s.midday_close)}` : "",
+      event: eventsByType.midday,
+      label: "Mark Midday Attendance",
+    },
+    {
+      key: "check_out" as const,
+      title: "Evening Check-out",
+      scheduled: s?.evening_time,
+      window: s ? `${t5(s.evening_open)}–${t5(s.evening_close)}` : "",
+      event: eventsByType.check_out,
+      label: "Check Out",
+    },
+  ];
+
+  const tabs: { id: typeof tab; label: string; show?: boolean }[] = [
+    { id: "today", label: "My attendance" },
+    { id: "roster", label: "Team dashboard", show: isReviewer },
+    { id: "history", label: "History" },
+    { id: "corrections", label: "Corrections" },
+    { id: "reports", label: "Reports", show: isReviewer },
+    { id: "settings", label: "Settings", show: isConfig },
+  ];
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-navy">{isAdmin ? "Attendance" : "My Attendance"}</h1>
-          <p className="text-sm text-slate-500">
-            {isAdmin ? "Daily roster for sales and accounts team" : "Check in when you start work, check out when you finish"}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="success" onClick={checkIn} disabled={Boolean(mine?.check_in)}>
-            Check in {mine?.check_in ? `(${formatTime(mine.check_in)})` : ""}
-          </Button>
-          <Button variant="navy" onClick={checkOut} disabled={!mine?.check_in || Boolean(mine?.check_out)}>
-            Check out {mine?.check_out ? `(${formatTime(mine.check_out)})` : ""}
-          </Button>
-        </div>
+      <div>
+        <h1 className="text-2xl font-extrabold text-navy">{isReviewer ? "Attendance" : "My Attendance"}</h1>
+        <p className="text-sm text-slate-500">GPS check-in, midday verification and check-out · Asia/Kolkata</p>
       </div>
 
-      {isAdmin && (
+      <div className="flex flex-wrap gap-2">
+        {tabs
+          .filter((t) => t.show !== false)
+          .map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`rounded-full px-3 py-1.5 text-sm font-semibold ${tab === t.id ? "bg-navy text-white" : "bg-white text-slate-600 shadow-card"}`}
+            >
+              {t.label}
+            </button>
+          ))}
+      </div>
+
+      {tab === "today" && (
         <>
-      <div className="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-4 shadow-card">
-        <div>
-          <Label>Date</Label>
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {[
-          ["Present", counts?.present ?? 0, "text-emerald-700 bg-emerald-50"],
-          ["Absent", counts?.absent ?? 0, "text-rose-700 bg-rose-50"],
-          ["Leave", counts?.leave ?? 0, "text-amber-700 bg-amber-50"],
-          ["Half day", counts?.half_day ?? 0, "text-sky-700 bg-sky-50"],
-          ["Not marked", counts?.unmarked ?? 0, "text-slate-700 bg-slate-100"],
-        ].map(([label, value, cls]) => (
-          <div key={String(label)} className={`rounded-2xl p-4 ${cls}`}>
-            <p className="text-xs font-semibold uppercase">{label}</p>
-            <p className="text-2xl font-extrabold">{value}</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="stat-card">
+              <p className="text-xs font-semibold uppercase text-slate-500">Now</p>
+              <p className="text-xl font-extrabold text-navy">{clock.toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
+            </div>
+            <div className="stat-card">
+              <p className="text-xs font-semibold uppercase text-slate-500">Employee</p>
+              <p className="font-bold text-navy">{user?.name}</p>
+              <p className="text-xs text-slate-500">{user?.employee_id}</p>
+            </div>
+            <div className="stat-card">
+              <p className="text-xs font-semibold uppercase text-slate-500">GPS preview</p>
+              {gpsPreview ? (
+                <p className="text-sm">
+                  {gpsPreview.lat.toFixed(5)}, {gpsPreview.lng.toFixed(5)}
+                  <span className="block text-xs text-slate-500">Accuracy {Math.round(gpsPreview.acc)} m</span>
+                </p>
+              ) : (
+                <Button size="sm" variant="outline" onClick={previewGps}>
+                  Read location
+                </Button>
+              )}
+            </div>
+            <div className="stat-card">
+              <p className="text-xs font-semibold uppercase text-slate-500">Today</p>
+              <p className="font-bold capitalize">{todayPayload?.attendance?.status || "not marked"}</p>
+              <p className="text-xs text-slate-500">Hours {formatMinutes(todayPayload?.attendance?.working_minutes)}</p>
+            </div>
           </div>
-        ))}
-      </div>
 
-      <div className="table-wrap">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Emp ID</th>
-              <th className="px-4 py-3">Name</th>
-              <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">Check in</th>
-              <th className="px-4 py-3">Check out</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Mark</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(roster?.rows || []).map((r) => (
-              <tr key={r.user} className="border-t">
-                <td className="px-4 py-2 font-mono text-electric">{r.employee_id || "-"}</td>
-                <td className="px-4 py-2 font-semibold">{r.user_name}</td>
-                <td className="px-4 py-2 capitalize">{r.user_role}</td>
-                <td className="px-4 py-2">{formatTime(r.check_in)}</td>
-                <td className="px-4 py-2">{formatTime(r.check_out)}</td>
-                <td className="px-4 py-2">
-                  <Badge tone={statusTone[r.status] || "slate"}>{r.status.replace("_", " ")}</Badge>
-                </td>
-                <td className="px-4 py-2">
-                  <div className="flex flex-wrap gap-1">
-                    <Button size="sm" variant="success" onClick={() => mark(r.user, "present")}>
-                      Present
-                    </Button>
-                    <Button size="sm" variant="danger" onClick={() => mark(r.user, "absent")}>
-                      Absent
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => mark(r.user, "leave")}>
-                      Leave
+          {!offices.length && (
+            <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Office geofence is not configured. Admin must add office coordinates in Settings before GPS attendance can be marked.
+            </p>
+          )}
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            {cards.map((c) => (
+              <div key={c.key} className="rounded-2xl bg-white p-4 shadow-card">
+                <div className="mb-3 flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="font-bold text-navy">{c.title}</h2>
+                    <p className="text-xs text-slate-500">
+                      Scheduled {t5(c.scheduled)} · Window {c.window}
+                    </p>
+                  </div>
+                  {c.event ? <Badge tone="green">Marked</Badge> : <Badge tone="slate">Pending</Badge>}
+                </div>
+                {c.event ? (
+                  <div className="space-y-1 text-sm">
+                    <p>Actual: {formatDateTime(c.event.marked_at)}</p>
+                    <p className="text-slate-500">{c.event.address || "Address unavailable"}</p>
+                    <p className="text-xs text-slate-500">
+                      GPS {c.event.gps_status}
+                      {c.event.distance_m != null ? ` · ${Math.round(c.event.distance_m)} m from office` : ""}
+                      {c.event.accuracy_m != null ? ` · ±${Math.round(c.event.accuracy_m)} m` : ""}
+                    </p>
+                    <Button size="sm" variant="outline" onClick={() => setDetail(c.event!)}>
+                      Location details
                     </Button>
                   </div>
-                </td>
-              </tr>
+                ) : (
+                  <Button className="w-full" disabled={Boolean(busy)} onClick={() => punch(c.key)}>
+                    {busy === c.key ? "Reading GPS…" : c.label}
+                  </Button>
+                )}
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </div>
         </>
       )}
 
-      {!isAdmin && (
-        <div className="table-wrap">
-          <div className="px-5 py-4">
-            <h2 className="font-bold text-navy">My recent days</h2>
+      {tab === "roster" && isReviewer && (
+        <>
+          <div className="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-4 shadow-card">
+            <div>
+              <Label>Date</Label>
+              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+            <div>
+              <Label>Role</Label>
+              <Select value={filters.role} onChange={(e) => setFilters({ ...filters, role: e.target.value })}>
+                <option value="">All</option>
+                {["sales", "accountant", "hr", "manager", "technician", "digital_marketing", "counselling"].map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Status</Label>
+              <Select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}>
+                <option value="">All</option>
+                {["present", "absent", "leave", "half_day", "unmarked"].map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </Select>
+            </div>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+            {[
+              ["Employees", roster?.counts?.total ?? 0],
+              ["Present", roster?.counts?.present ?? 0],
+              ["Absent", roster?.counts?.absent ?? 0],
+              ["Late", roster?.counts?.late ?? 0],
+              ["Leave", roster?.counts?.leave ?? 0],
+              ["Half day", roster?.counts?.half_day ?? 0],
+              ["Missing events", roster?.counts?.missing ?? 0],
+              ["Outside geofence", roster?.counts?.outside_attempts ?? 0],
+            ].map(([label, value]) => (
+              <div key={String(label)} className="rounded-2xl bg-white p-4 shadow-card">
+                <p className="text-[11px] font-semibold uppercase text-slate-500">{label}</p>
+                <p className="text-2xl font-extrabold text-navy">{value}</p>
+              </div>
+            ))}
+          </div>
+          <div className="table-wrap">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-3 py-3">Emp ID</th>
+                  <th className="px-3 py-3">Name</th>
+                  <th className="px-3 py-3">Dept</th>
+                  <th className="px-3 py-3">Role</th>
+                  <th className="px-3 py-3">Check-in</th>
+                  <th className="px-3 py-3">Midday</th>
+                  <th className="px-3 py-3">Check-out</th>
+                  <th className="px-3 py-3">Hours</th>
+                  <th className="px-3 py-3">Late</th>
+                  <th className="px-3 py-3">Status</th>
+                  <th className="px-3 py-3">GPS</th>
+                  <th className="px-3 py-3">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(roster?.rows || []).map((r) => (
+                  <tr key={r.user} className="border-t">
+                    <td className="px-3 py-2 font-mono text-electric">{r.employee_id || "-"}</td>
+                    <td className="px-3 py-2 font-semibold">{r.user_name}</td>
+                    <td className="px-3 py-2">{r.department || "—"}</td>
+                    <td className="px-3 py-2 capitalize">{r.user_role}</td>
+                    <td className="px-3 py-2">
+                      {formatTime(r.check_in)}
+                      {r.morning_event && (
+                        <button className="ml-1 text-xs text-electric" onClick={() => setDetail(r.morning_event)}>
+                          map
+                        </button>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {formatTime(r.midday_at)}
+                      {r.midday_event && (
+                        <button className="ml-1 text-xs text-electric" onClick={() => setDetail(r.midday_event)}>
+                          map
+                        </button>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {formatTime(r.check_out)}
+                      {r.evening_event && (
+                        <button className="ml-1 text-xs text-electric" onClick={() => setDetail(r.evening_event)}>
+                          map
+                        </button>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">{formatMinutes(r.working_minutes)}</td>
+                    <td className="px-3 py-2">{r.is_late ? `${r.late_minutes}m` : "—"}</td>
+                    <td className="px-3 py-2">
+                      <Badge tone={statusTone[r.status] || "slate"}>{r.status.replace("_", " ")}</Badge>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge tone={statusTone[r.gps_status] || "slate"}>{r.gps_status || "—"}</Badge>
+                    </td>
+                    <td className="px-3 py-2">
+                      {isConfig && (
+                        <div className="flex flex-wrap gap-1">
+                          <Button size="sm" variant="success" onClick={() => mark(r.user, "present")}>
+                            Present
+                          </Button>
+                          <Button size="sm" variant="danger" onClick={() => mark(r.user, "absent")}>
+                            Absent
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => mark(r.user, "leave")}>
+                            Leave
+                          </Button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {tab === "history" && (
+        <div className="table-wrap">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Check in</th>
-                <th className="px-4 py-3">Check out</th>
+                <th className="px-4 py-3">Check-in</th>
+                <th className="px-4 py-3">Midday</th>
+                <th className="px-4 py-3">Check-out</th>
+                <th className="px-4 py-3">Hours</th>
                 <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
             <tbody>
-              {ownRows.map((r) => (
+              {(history?.rows || []).map((r) => (
                 <tr key={r.id} className="border-t">
                   <td className="px-4 py-2">{formatDate(r.date)}</td>
                   <td className="px-4 py-2">{formatTime(r.check_in)}</td>
+                  <td className="px-4 py-2">{formatTime(r.midday_at)}</td>
                   <td className="px-4 py-2">{formatTime(r.check_out)}</td>
+                  <td className="px-4 py-2">{formatMinutes(r.working_minutes)}</td>
                   <td className="px-4 py-2">
                     <Badge tone={statusTone[r.status] || "slate"}>{r.status.replace("_", " ")}</Badge>
                   </td>
                 </tr>
               ))}
-              {!ownRows.length && (
+              {!history?.rows?.length && (
                 <tr>
-                  <td className="px-4 py-6 text-center text-slate-400" colSpan={4}>
-                    No attendance yet — check in to start today
+                  <td className="px-4 py-6 text-center text-slate-400" colSpan={6}>
+                    No attendance history yet
                   </td>
                 </tr>
               )}
@@ -248,49 +607,237 @@ export default function AttendancePage() {
         </div>
       )}
 
-      <div className="stat-card">
-        <div className="mb-4 flex flex-wrap items-end gap-3">
-          <h2 className="font-bold text-navy">Monthly summary</h2>
-          <Select className="w-28" value={String(month)} onChange={(e) => setMonth(Number(e.target.value))}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <option key={i + 1} value={i + 1}>
-                {new Date(2000, i, 1).toLocaleString("en-IN", { month: "short" })}
-              </option>
-            ))}
-          </Select>
-          <Select className="w-28" value={String(year)} onChange={(e) => setYear(Number(e.target.value))}>
-            {[year - 1, year, year + 1].map((y) => (
-              <option key={y}>{y}</option>
-            ))}
-          </Select>
-        </div>
-        <div className="table-wrap shadow-none">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Present</th>
-                <th className="px-4 py-3">Absent</th>
-                <th className="px-4 py-3">Leave</th>
-                <th className="px-4 py-3">Half day</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(summary?.rows || []).map((r) => (
-                <tr key={r.user} className="border-t">
-                  <td className="px-4 py-2 font-semibold">
-                    {r.name} <span className="text-xs text-slate-400">{r.employee_id}</span>
-                  </td>
-                  <td className="px-4 py-2">{r.present}</td>
-                  <td className="px-4 py-2">{r.absent}</td>
-                  <td className="px-4 py-2">{r.leave}</td>
-                  <td className="px-4 py-2">{r.half_day}</td>
+      {tab === "corrections" && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <form onSubmit={submitCorrection} className="space-y-3 rounded-2xl bg-white p-4 shadow-card">
+            <h2 className="font-bold text-navy">Request correction</h2>
+            <p className="text-xs text-slate-500">Use this if GPS failed, permission was denied, you forgot a punch, or you were on an approved field visit. Original GPS records are never overwritten.</p>
+            <div>
+              <Label>Date</Label>
+              <Input type="date" value={corrForm.date} onChange={(e) => setCorrForm({ ...corrForm, date: e.target.value })} />
+            </div>
+            <div>
+              <Label>Event</Label>
+              <Select value={corrForm.event_type} onChange={(e) => setCorrForm({ ...corrForm, event_type: e.target.value })}>
+                <option value="check_in">Morning check-in</option>
+                <option value="midday">Midday verification</option>
+                <option value="check_out">Evening check-out</option>
+              </Select>
+            </div>
+            <div>
+              <Label>Requested time</Label>
+              <Input type="time" value={corrForm.requested_time} onChange={(e) => setCorrForm({ ...corrForm, requested_time: e.target.value })} />
+            </div>
+            <div>
+              <Label>Reason</Label>
+              <Input value={corrForm.reason} onChange={(e) => setCorrForm({ ...corrForm, reason: e.target.value })} required />
+            </div>
+            <Button type="submit">Submit request</Button>
+          </form>
+          <div className="table-wrap">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-3 py-3">Date</th>
+                  <th className="px-3 py-3">Employee</th>
+                  <th className="px-3 py-3">Event</th>
+                  <th className="px-3 py-3">Status</th>
+                  {isReviewer && <th className="px-3 py-3">Review</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {corrections.map((c) => (
+                  <tr key={c.id} className="border-t">
+                    <td className="px-3 py-2">{formatDate(c.date)}</td>
+                    <td className="px-3 py-2">{c.user_name}</td>
+                    <td className="px-3 py-2">{c.event_type.replace("_", " ")}</td>
+                    <td className="px-3 py-2">
+                      <Badge tone={c.status === "approved" ? "green" : c.status === "rejected" ? "rose" : "amber"}>{c.status}</Badge>
+                    </td>
+                    {isReviewer && (
+                      <td className="px-3 py-2">
+                        {c.status === "pending" && (
+                          <div className="flex gap-1">
+                            <Button size="sm" variant="success" onClick={() => reviewCorr(c.id, "approve")}>
+                              Approve
+                            </Button>
+                            <Button size="sm" variant="danger" onClick={() => reviewCorr(c.id, "reject")}>
+                              Reject
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
+      )}
+
+      {tab === "reports" && isReviewer && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {[
+              ["daily", "Daily"],
+              ["monthly", "Monthly"],
+              ["late", "Late arrival"],
+              ["missing", "Missing punch"],
+              ["gps", "GPS exception"],
+              ["hours", "Working hours"],
+            ].map(([kind, label]) => (
+              <Button key={kind} variant="outline" onClick={() => downloadFile(`/api/attendance/export/?kind=${kind}&date=${date}&year=${year}&month=${month}`, `attendance-${kind}.csv`)}>
+                Export {label}
+              </Button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <Select className="w-28" value={String(month)} onChange={(e) => setMonth(Number(e.target.value))}>
+              {Array.from({ length: 12 }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {new Date(2000, i, 1).toLocaleString("en-IN", { month: "short" })}
+                </option>
+              ))}
+            </Select>
+            <Select className="w-28" value={String(year)} onChange={(e) => setYear(Number(e.target.value))}>
+              {[year - 1, year, year + 1].map((y) => (
+                <option key={y}>{y}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="table-wrap">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">Present</th>
+                  <th className="px-4 py-3">Absent</th>
+                  <th className="px-4 py-3">Leave</th>
+                  <th className="px-4 py-3">Half day</th>
+                  <th className="px-4 py-3">Late</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(summary?.rows || []).map((r) => (
+                  <tr key={r.user} className="border-t">
+                    <td className="px-4 py-2 font-semibold">
+                      {r.name} <span className="text-xs text-slate-400">{r.employee_id}</span>
+                    </td>
+                    <td className="px-4 py-2">{r.present}</td>
+                    <td className="px-4 py-2">{r.absent}</td>
+                    <td className="px-4 py-2">{r.leave}</td>
+                    <td className="px-4 py-2">{r.half_day}</td>
+                    <td className="px-4 py-2">{r.late ?? 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === "settings" && isConfig && settings && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <form onSubmit={saveSettings} className="space-y-3 rounded-2xl bg-white p-4 shadow-card">
+            <h2 className="font-bold text-navy">Timings and rules</h2>
+            {(
+              [
+                ["morning_time", "Office start"],
+                ["midday_time", "Midday verification"],
+                ["evening_time", "Office closing"],
+                ["morning_open", "Check-in window start"],
+                ["morning_close", "Check-in window end"],
+                ["midday_open", "Midday window start"],
+                ["midday_close", "Midday window end"],
+                ["evening_open", "Check-out window start"],
+                ["evening_close", "Check-out window end"],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key}>
+                <Label>{label}</Label>
+                <Input
+                  type="time"
+                  value={String(settings[key]).slice(0, 5)}
+                  onChange={(e) => setSettings({ ...settings, [key]: e.target.value + ":00" })}
+                />
+              </div>
+            ))}
+            <div>
+              <Label>Grace (minutes)</Label>
+              <Input type="number" value={settings.grace_minutes} onChange={(e) => setSettings({ ...settings, grace_minutes: Number(e.target.value) })} />
+            </div>
+            <div>
+              <Label>Max GPS accuracy (meters)</Label>
+              <Input type="number" value={settings.max_accuracy_m} onChange={(e) => setSettings({ ...settings, max_accuracy_m: Number(e.target.value) })} />
+            </div>
+            <div>
+              <Label>Half-day if working hours below</Label>
+              <Input value={settings.half_day_hours} onChange={(e) => setSettings({ ...settings, half_day_hours: e.target.value })} />
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={settings.require_gps} onChange={(e) => setSettings({ ...settings, require_gps: e.target.checked })} />
+              Require GPS for employee punches
+            </label>
+            <Button type="submit">Save rules</Button>
+          </form>
+          <div className="space-y-3 rounded-2xl bg-white p-4 shadow-card">
+            <h2 className="font-bold text-navy">Office locations</h2>
+            <form onSubmit={saveOffice} className="space-y-2">
+              <Input placeholder="Office name" value={officeForm.name} onChange={(e) => setOfficeForm({ ...officeForm, name: e.target.value })} />
+              <Input placeholder="Address" value={officeForm.address} onChange={(e) => setOfficeForm({ ...officeForm, address: e.target.value })} />
+              <div className="grid grid-cols-2 gap-2">
+                <Input placeholder="Latitude" value={officeForm.latitude} onChange={(e) => setOfficeForm({ ...officeForm, latitude: e.target.value })} required />
+                <Input placeholder="Longitude" value={officeForm.longitude} onChange={(e) => setOfficeForm({ ...officeForm, longitude: e.target.value })} required />
+              </div>
+              <Input placeholder="Radius metres" value={officeForm.radius_m} onChange={(e) => setOfficeForm({ ...officeForm, radius_m: e.target.value })} />
+              <Button type="button" variant="outline" onClick={async () => {
+                try {
+                  const g = await captureGps();
+                  setOfficeForm({ ...officeForm, latitude: String(g.latitude), longitude: String(g.longitude) });
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "GPS failed");
+                }
+              }}>
+                Use my current GPS
+              </Button>
+              <Button type="submit">Add office</Button>
+            </form>
+            {offices.map((o) => (
+              <div key={o.id} className="rounded-xl border border-slate-100 p-3 text-sm">
+                <p className="font-semibold">{o.name} {o.is_active ? "" : "(inactive)"}</p>
+                <p className="text-slate-500">{o.address || "No address"}</p>
+                <p className="text-xs text-slate-400">
+                  {o.latitude}, {o.longitude} · {o.radius_m} m
+                </p>
+                <GpsMap lat={o.latitude} lng={o.longitude} label={o.name} />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {detail && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={() => setDetail(null)}>
+          <div className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="mb-2 font-bold text-navy">Attendance location</h3>
+            <p className="text-sm capitalize">{detail.event_type.replace("_", " ")} · {formatDateTime(detail.marked_at)}</p>
+            <p className="mt-1 text-sm">{detail.address || "Address unavailable"}</p>
+            <p className="text-xs text-slate-500">
+              {detail.inside_geofence ? "Inside geofence" : "Outside geofence"}
+              {detail.distance_m != null ? ` · ${Math.round(Number(detail.distance_m))} m from ${detail.office_name || "office"}` : ""}
+              {detail.accuracy_m != null ? ` · accuracy ±${Math.round(Number(detail.accuracy_m))} m` : ""}
+            </p>
+            {detail.flagged && <p className="mt-2 text-sm text-amber-700">{detail.flag_reason || "Flagged for admin review. GPS is not proof against spoofing."}</p>}
+            <div className="mt-3">
+              <GpsMap lat={detail.latitude} lng={detail.longitude} />
+            </div>
+            <Button className="mt-3" variant="outline" onClick={() => setDetail(null)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
