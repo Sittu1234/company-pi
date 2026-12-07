@@ -29,6 +29,7 @@ import {
   Wrench,
   Menu,
   X,
+  ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -136,6 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     const u = getStoredUser();
@@ -196,35 +198,58 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <X size={18} />
           </button>
         </div>
-        <nav className="mt-1 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
-          {groups.map((group) => (
-            <div key={group.title}>
-              <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-blue-200/80">{group.title}</p>
-              <div className="space-y-0.5">
-                {group.items.map((item) => {
-                  const active =
-                    item.href === "/crm"
-                      ? pathname === "/crm"
-                      : pathname === item.href || pathname.startsWith(item.href + "/");
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setOpen(false)}
-                      className={cn(
-                        "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition",
-                        active ? "bg-white text-navy shadow-sm" : "text-blue-100 hover:bg-white/10"
-                      )}
-                    >
-                      <Icon size={16} />
-                      {navLabel(item, user.role)}
-                    </Link>
-                  );
-                })}
+        <nav className="mt-1 flex-1 space-y-1 overflow-y-auto px-3 pb-4">
+          {groups.map((group) => {
+            const groupActive = group.items.some((item) =>
+              item.href === "/crm" ? pathname === "/crm" || pathname.startsWith("/crm/") : pathname === item.href || pathname.startsWith(item.href + "/")
+            );
+            const expanded = openMenus[group.title] ?? groupActive;
+            return (
+              <div key={group.title} className="rounded-xl">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenMenus((prev) => ({
+                      ...prev,
+                      [group.title]: !(prev[group.title] ?? groupActive),
+                    }))
+                  }
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-bold",
+                    groupActive ? "bg-white/15 text-white" : "text-blue-100 hover:bg-white/10"
+                  )}
+                >
+                  {group.title}
+                  <ChevronDown size={16} className={cn("transition", expanded ? "rotate-180" : "")} />
+                </button>
+                {expanded && (
+                  <div className="mb-1 mt-0.5 space-y-0.5 pl-1">
+                    {group.items.map((item) => {
+                      const active =
+                        item.href === "/crm"
+                          ? pathname === "/crm"
+                          : pathname === item.href || pathname.startsWith(item.href + "/");
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setOpen(false)}
+                          className={cn(
+                            "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition",
+                            active ? "bg-white text-navy shadow-sm" : "text-blue-100 hover:bg-white/10"
+                          )}
+                        >
+                          <Icon size={16} />
+                          {navLabel(item, user.role)}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
         <div className="m-3 rounded-xl bg-white/10 p-3">
           <p className="text-sm font-semibold">{user.name}</p>
