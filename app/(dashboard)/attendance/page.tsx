@@ -379,8 +379,8 @@ export default function AttendancePage() {
         method: "POST",
         body: JSON.stringify({
           ...officeForm,
-          latitude: Number(officeForm.latitude),
-          longitude: Number(officeForm.longitude),
+          latitude: Number(Number(officeForm.latitude).toFixed(7)),
+          longitude: Number(Number(officeForm.longitude).toFixed(7)),
           radius_m: Number(officeForm.radius_m),
         }),
       });

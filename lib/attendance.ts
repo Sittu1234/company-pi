@@ -13,8 +13,8 @@ export async function captureGps(): Promise<GpsFix> {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         resolve({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
+          latitude: Number(pos.coords.latitude.toFixed(7)),
+          longitude: Number(pos.coords.longitude.toFixed(7)),
           accuracy: pos.coords.accuracy,
           timestamp: pos.timestamp,
         });
