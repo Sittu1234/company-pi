@@ -60,6 +60,21 @@ type Office = {
   is_active: boolean;
 };
 
+type ProcessInfo = {
+  day_type: string;
+  label: string;
+  status: string;
+  check_in: string | null;
+  midday: string | null;
+  check_out: string | null;
+  working_minutes: number;
+  working_label: string;
+  late_minutes: number;
+  early_checkout_minutes: number;
+  flags: { code: string; label: string }[];
+  scheduled?: { office_start: string; midday: string; office_close: string; grace_minutes: number; half_day_hours: number };
+};
+
 type RosterRow = {
   id: number | null;
   user: number;
@@ -77,9 +92,11 @@ type RosterRow = {
   working_minutes: number;
   is_late: boolean;
   late_minutes: number;
+  early_checkout_minutes?: number;
   missing_events: string;
   gps_status: string;
   status: string;
+  process?: ProcessInfo;
   office_name: string;
 };
 
@@ -97,6 +114,8 @@ type Correction = {
 
 const statusTone: Record<string, "green" | "rose" | "amber" | "slate" | "blue"> = {
   present: "green",
+  full_day: "green",
+  in_progress: "amber",
   absent: "rose",
   leave: "amber",
   half_day: "blue",
@@ -114,6 +133,20 @@ function t5(v?: string | null) {
   return v ? String(v).slice(0, 5) : "—";
 }
 
+function ProcessBadges({ process }: { process?: ProcessInfo | null }) {
+  if (!process) return null;
+  return (
+    <div className="flex flex-wrap gap-1">
+      <Badge tone={statusTone[process.day_type] || statusTone[process.status] || "slate"}>{process.label}</Badge>
+      {process.flags.map((f) => (
+        <Badge key={f.code} tone={f.code === "late" || f.code === "early_checkout" ? "amber" : "slate"}>
+          {f.label}
+        </Badge>
+      ))}
+    </div>
+  );
+}
+
 export default function AttendancePage() {
   const router = useRouter();
   const user = getStoredUser();
@@ -126,7 +159,18 @@ export default function AttendancePage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [gpsPreview, setGpsPreview] = useState<{ lat: number; lng: number; acc: number } | null>(null);
   const [todayPayload, setTodayPayload] = useState<{
-    attendance: { check_in?: string; check_out?: string; midday_at?: string; status?: string; is_late?: boolean; working_minutes?: number; missing_events?: string } | null;
+    attendance: {
+      check_in?: string;
+      check_out?: string;
+      midday_at?: string;
+      status?: string;
+      is_late?: boolean;
+      late_minutes?: number;
+      early_checkout_minutes?: number;
+      working_minutes?: number;
+      missing_events?: string;
+      process?: ProcessInfo;
+    } | null;
     events: EventRow[];
     settings: Settings | null;
     offices: Office[];
@@ -135,7 +179,22 @@ export default function AttendancePage() {
   const [roster, setRoster] = useState<{ counts: Record<string, number>; rows: RosterRow[] } | null>(null);
   const [filters, setFilters] = useState({ employee: "", role: "", status: "", office: "" });
   const [detail, setDetail] = useState<EventRow | null>(null);
-  const [history, setHistory] = useState<{ rows: { id: number; date: string; check_in: string | null; check_out: string | null; midday_at?: string | null; status: string; working_minutes?: number }[]; events: EventRow[] } | null>(null);
+  const [history, setHistory] = useState<{
+    rows: {
+      id: number;
+      date: string;
+      check_in: string | null;
+      check_out: string | null;
+      midday_at?: string | null;
+      status: string;
+      working_minutes?: number;
+      is_late?: boolean;
+      late_minutes?: number;
+      early_checkout_minutes?: number;
+      process?: ProcessInfo;
+    }[];
+    events: EventRow[];
+  } | null>(null);
   const [corrections, setCorrections] = useState<Correction[]>([]);
   const [corrForm, setCorrForm] = useState({ date: todayISO(), event_type: "check_in", reason: "", requested_time: "" });
   const [offices, setOffices] = useState<Office[]>([]);
@@ -399,8 +458,37 @@ export default function AttendancePage() {
             </div>
             <div className="stat-card">
               <p className="text-xs font-semibold uppercase text-slate-500">Today</p>
-              <p className="font-bold capitalize">{todayPayload?.attendance?.status || "not marked"}</p>
-              <p className="text-xs text-slate-500">Hours {formatMinutes(todayPayload?.attendance?.working_minutes)}</p>
+              <p className="font-bold">{todayPayload?.attendance?.process?.label || todayPayload?.attendance?.status || "Not marked"}</p>
+              <p className="text-xs text-slate-500">Worked {todayPayload?.attendance?.process?.working_label || formatMinutes(todayPayload?.attendance?.working_minutes)}</p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white p-4 shadow-card">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold text-navy">Day process</h2>
+              <ProcessBadges process={todayPayload?.attendance?.process} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-4 text-sm">
+              <div>
+                <p className="text-[11px] font-semibold uppercase text-slate-500">Check-in time</p>
+                <p className="font-bold text-navy">{t5(todayPayload?.attendance?.process?.check_in || todayPayload?.attendance?.check_in)}</p>
+                <p className="text-xs text-slate-400">Office {t5(s?.morning_time)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase text-slate-500">Midday time</p>
+                <p className="font-bold text-navy">{t5(todayPayload?.attendance?.process?.midday || todayPayload?.attendance?.midday_at)}</p>
+                <p className="text-xs text-slate-400">Due {t5(s?.midday_time)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase text-slate-500">Check-out time</p>
+                <p className="font-bold text-navy">{t5(todayPayload?.attendance?.process?.check_out || todayPayload?.attendance?.check_out)}</p>
+                <p className="text-xs text-slate-400">Office {t5(s?.evening_time)}</p>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase text-slate-500">Working hours</p>
+                <p className="font-bold text-navy">{todayPayload?.attendance?.process?.working_label || "—"}</p>
+                <p className="text-xs text-slate-400">Half day below {s?.half_day_hours || 4}h</p>
+              </div>
             </div>
           </div>
 
@@ -475,13 +563,13 @@ export default function AttendancePage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
             {[
               ["Employees", roster?.counts?.total ?? 0],
-              ["Present", roster?.counts?.present ?? 0],
-              ["Absent", roster?.counts?.absent ?? 0],
-              ["Late", roster?.counts?.late ?? 0],
-              ["Leave", roster?.counts?.leave ?? 0],
+              ["Full day", roster?.counts?.full_day ?? 0],
               ["Half day", roster?.counts?.half_day ?? 0],
-              ["Missing events", roster?.counts?.missing ?? 0],
-              ["Outside geofence", roster?.counts?.outside_attempts ?? 0],
+              ["In progress", roster?.counts?.in_progress ?? 0],
+              ["Late", roster?.counts?.late ?? 0],
+              ["Early out", roster?.counts?.early ?? 0],
+              ["Leave", roster?.counts?.leave ?? 0],
+              ["Absent", roster?.counts?.absent ?? 0],
             ].map(([label, value]) => (
               <div key={String(label)} className="rounded-2xl bg-white p-4 shadow-card">
                 <p className="text-[11px] font-semibold uppercase text-slate-500">{label}</p>
@@ -501,7 +589,7 @@ export default function AttendancePage() {
                   <th className="px-3 py-3">Midday</th>
                   <th className="px-3 py-3">Check-out</th>
                   <th className="px-3 py-3">Hours</th>
-                  <th className="px-3 py-3">Late</th>
+                  <th className="px-3 py-3">Process</th>
                   <th className="px-3 py-3">Status</th>
                   <th className="px-3 py-3">GPS</th>
                   <th className="px-3 py-3">Action</th>
@@ -538,8 +626,10 @@ export default function AttendancePage() {
                         </button>
                       )}
                     </td>
-                    <td className="px-3 py-2">{formatMinutes(r.working_minutes)}</td>
-                    <td className="px-3 py-2">{r.is_late ? `${r.late_minutes}m` : "—"}</td>
+                    <td className="px-3 py-2">{r.process?.working_label || formatMinutes(r.working_minutes)}</td>
+                    <td className="px-3 py-2">
+                      <ProcessBadges process={r.process} />
+                    </td>
                     <td className="px-3 py-2">
                       <Badge tone={statusTone[r.status] || "slate"}>{r.status.replace("_", " ")}</Badge>
                     </td>
@@ -550,7 +640,10 @@ export default function AttendancePage() {
                       {isConfig && (
                         <div className="flex flex-wrap gap-1">
                           <Button size="sm" variant="success" onClick={() => mark(r.user, "present")}>
-                            Present
+                            Full day
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => mark(r.user, "half_day")}>
+                            Half day
                           </Button>
                           <Button size="sm" variant="danger" onClick={() => mark(r.user, "absent")}>
                             Absent
@@ -579,6 +672,7 @@ export default function AttendancePage() {
                 <th className="px-4 py-3">Midday</th>
                 <th className="px-4 py-3">Check-out</th>
                 <th className="px-4 py-3">Hours</th>
+                <th className="px-4 py-3">Process</th>
                 <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
@@ -589,7 +683,10 @@ export default function AttendancePage() {
                   <td className="px-4 py-2">{formatTime(r.check_in)}</td>
                   <td className="px-4 py-2">{formatTime(r.midday_at)}</td>
                   <td className="px-4 py-2">{formatTime(r.check_out)}</td>
-                  <td className="px-4 py-2">{formatMinutes(r.working_minutes)}</td>
+                  <td className="px-4 py-2">{r.process?.working_label || formatMinutes(r.working_minutes)}</td>
+                  <td className="px-4 py-2">
+                    <ProcessBadges process={r.process} />
+                  </td>
                   <td className="px-4 py-2">
                     <Badge tone={statusTone[r.status] || "slate"}>{r.status.replace("_", " ")}</Badge>
                   </td>
@@ -597,7 +694,7 @@ export default function AttendancePage() {
               ))}
               {!history?.rows?.length && (
                 <tr>
-                  <td className="px-4 py-6 text-center text-slate-400" colSpan={6}>
+                  <td className="px-4 py-6 text-center text-slate-400" colSpan={7}>
                     No attendance history yet
                   </td>
                 </tr>

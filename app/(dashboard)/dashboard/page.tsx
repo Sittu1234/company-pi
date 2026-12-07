@@ -182,7 +182,8 @@ export default function DashboardPage() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Today&apos;s attendance</p>
             <p className="mt-1 font-semibold text-navy">
-              {att?.check_in ? `In ${formatTime(att.check_in)}` : "Not checked in"}
+              {(att?.status || "unmarked").replace("_", " ")}
+              {att?.check_in ? ` · In ${formatTime(att.check_in)}` : " · Not checked in"}
               {att?.check_out ? ` · Out ${formatTime(att.check_out)}` : ""}
             </p>
           </div>

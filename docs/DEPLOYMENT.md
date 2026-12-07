@@ -51,8 +51,8 @@ Photos (logo, product image) aur catalog PDFs isi bucket mein jayenge.
 |---|---|
 | Root Directory | `backend` |
 | Runtime | Python 3 |
-| Build Command | `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput` |
-| Start Command | `gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --timeout 120` |
+| Build Command | `pip install -r requirements.txt && python manage.py collectstatic --noinput` |
+| Start Command | `python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --timeout 120` |
 
 4. **Environment** tab mein ye keys add karo:
 
