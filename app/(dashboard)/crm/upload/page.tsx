@@ -352,7 +352,8 @@ export default function BulkAddPage() {
 
       {mode === "grid" && <p className="text-xs text-slate-500">{filled} rows filled · max 500 · Enter for next row · Excel paste supported</p>}
 
-      {mode === "grid" && <div className="table-wrap max-h-[70vh]">
+      {mode === "grid" && (
+      <div className="table-wrap max-h-[70vh]">
         <table className="excel-sheet" onPaste={onPaste}>
           <thead>
             <tr>
@@ -396,6 +397,7 @@ export default function BulkAddPage() {
           </tbody>
         </table>
       </div>
+      )}
 
       {mode === "grid" && (
         <div className="flex justify-end">
