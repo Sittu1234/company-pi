@@ -1,20 +1,26 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/card";
+import { ExcelSheet, prettyHeader, type SheetColumn } from "@/components/crm/excel-sheet";
 import { api, downloadFile, resolveApiUrl } from "@/lib/api";
 import { getAccess, getStoredUser } from "@/lib/auth";
 import { BusinessCategory, Campaign, ImportBatch, ImportRow, LeadSource } from "@/lib/crm";
-import { User } from "@/lib/types";
+import { Paginated, User } from "@/lib/types";
+import { formatDateTime } from "@/lib/utils";
 
 export default function BulkUploadPage() {
+  const router = useRouter();
   const [cats, setCats] = useState<BusinessCategory[]>([]);
   const [sources, setSources] = useState<LeadSource[]>([]);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [team, setTeam] = useState<User[]>([]);
+  const [history, setHistory] = useState<ImportBatch[]>([]);
   const [category, setCategory] = useState("");
   const [source, setSource] = useState("indiamart");
   const [campaign, setCampaign] = useState("");
@@ -26,16 +32,49 @@ export default function BulkUploadPage() {
   const role = getStoredUser()?.role;
   const catObj = cats.find((c) => String(c.id) === category);
 
+  function loadHistory() {
+    api<Paginated<ImportBatch>>("/api/erp/lead-imports/?page_size=30").then((d) => setHistory(d.results)).catch(() => {});
+  }
+
   useEffect(() => {
     api<BusinessCategory[]>("/api/erp/crm-categories/?is_active=true").then(setCats);
     api<LeadSource[]>("/api/erp/lead-sources/?is_active=true").then(setSources);
     api<{ results: Campaign[] }>("/api/erp/campaigns/?page_size=100").then((d) => setCampaigns(d.results || []));
     api<User[]>("/api/auth/users/sales_team/").then(setTeam).catch(() => {});
+    loadHistory();
   }, []);
+
+  const previewColumns: SheetColumn[] = useMemo(() => {
+    if (!preview) return [];
+    const keys = new Set<string>();
+    preview.rows.forEach((r) => Object.keys(r.payload || {}).forEach((k) => keys.add(k)));
+    return [
+      { key: "row_number", label: "Excel Row" },
+      { key: "status", label: "Status" },
+      { key: "error", label: "Error" },
+      ...[...keys].map((key) => ({ key: `p.${key}`, label: prettyHeader(key) })),
+    ];
+  }, [preview]);
+
+  const previewRows = useMemo(() => {
+    if (!preview) return [];
+    return preview.rows.map((r) => {
+      const row: Record<string, string | number> = {
+        id: r.id,
+        row_number: r.row_number,
+        status: r.status,
+        error: r.error || "",
+      };
+      Object.entries(r.payload || {}).forEach(([k, v]) => {
+        row[`p.${k}`] = v ?? "";
+      });
+      return row;
+    });
+  }, [preview]);
 
   async function downloadTemplate() {
     if (!catObj) {
-      toast.error("Select a category first");
+      toast.error("Pehle category select karo");
       return;
     }
     await downloadFile(`/api/erp/leads/import_template/?category=${catObj.slug}`, `${catObj.slug}-leads-template.xlsx`);
@@ -44,7 +83,7 @@ export default function BulkUploadPage() {
   async function previewFile(e: FormEvent) {
     e.preventDefault();
     if (!file || !category) {
-      toast.error("Select category and file");
+      toast.error("Category aur Excel file dono select karo");
       return;
     }
     setBusy(true);
@@ -63,7 +102,7 @@ export default function BulkUploadPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Preview failed");
       setPreview(data);
-      toast.success("Preview ready. Review rows then confirm import.");
+      toast.success("Excel sheet yahan open ho gayi. Check karke Save dabao.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Preview failed");
     } finally {
@@ -74,7 +113,7 @@ export default function BulkUploadPage() {
   async function confirm() {
     if (!preview) return;
     if (mode !== "skip" && role !== "admin") {
-      toast.error("Only admin can update or re-import duplicates");
+      toast.error("Only admin can update duplicates");
       return;
     }
     setBusy(true);
@@ -87,9 +126,8 @@ export default function BulkUploadPage() {
           assigned_to: assigned || null,
         }),
       });
-      toast.success("Import completed");
-      setPreview(null);
-      setFile(null);
+      toast.success("Leads save ho gayi");
+      router.push(`/crm/imports/${preview.batch.id}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Import failed");
     } finally {
@@ -100,86 +138,112 @@ export default function BulkUploadPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-extrabold text-navy dark:text-white">Bulk Lead Upload</h1>
-        <p className="text-sm text-slate-500">Excel (.xlsx) or CSV. Preview, validate, then confirm. Duplicates are never deleted.</p>
+        <h1 className="text-2xl font-extrabold text-navy dark:text-white">Excel Upload</h1>
+        <p className="text-sm text-slate-500">File upload karo, Excel jaisi sheet mein dekho, phir save karo.</p>
       </div>
-      <form onSubmit={previewFile} className="grid gap-3 rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900 md:grid-cols-2">
+
+      <form onSubmit={previewFile} className="grid gap-3 rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900 md:grid-cols-4">
         <div>
-          <Label>1. Business category</Label>
+          <Label>Category</Label>
           <Select value={category} onChange={(e) => setCategory(e.target.value)} required>
             <option value="">Select</option>
             {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </div>
         <div>
-          <Label>2. Lead source</Label>
+          <Label>Lead source</Label>
           <Select value={source} onChange={(e) => setSource(e.target.value)}>
             {sources.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
           </Select>
         </div>
         <div>
-          <Label>3. Campaign (optional)</Label>
+          <Label>Campaign (optional)</Label>
           <Select value={campaign} onChange={(e) => setCampaign(e.target.value)}>
             <option value="">None</option>
             {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </div>
         <div className="flex items-end">
-          <Button type="button" variant="outline" onClick={downloadTemplate}>4. Download template</Button>
+          <Button type="button" variant="outline" onClick={downloadTemplate}>Download Excel template</Button>
         </div>
-        <div className="md:col-span-2">
-          <Label>6. Upload file</Label>
+        <div className="md:col-span-3">
+          <Label>Excel / CSV file</Label>
           <Input type="file" accept=".xlsx,.csv" onChange={(e) => setFile(e.target.files?.[0] || null)} />
         </div>
-        <div className="md:col-span-2">
-          <Button disabled={busy}>{busy ? "Validating…" : "7–10. Preview & validate"}</Button>
+        <div className="flex items-end">
+          <Button disabled={busy}>{busy ? "Opening…" : "Open Excel sheet"}</Button>
         </div>
       </form>
 
       {preview && (
-        <div className="space-y-3 rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900">
-          <div className="flex flex-wrap gap-2 text-sm">
-            <Badge tone="green">Valid {preview.batch.success_count}</Badge>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="green">OK {preview.batch.success_count}</Badge>
             <Badge tone="amber">Duplicate {preview.batch.duplicate_count}</Badge>
             <Badge tone="rose">Failed {preview.batch.failed_count}</Badge>
-            <span className="text-slate-500">Batch {preview.batch.batch_number}</span>
+            <span className="text-sm text-slate-500">{preview.rows.length} rows · {preview.batch.batch_number}</span>
           </div>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 rounded-2xl bg-white p-4 shadow-card md:grid-cols-3">
             <div>
-              <Label>Duplicate handling</Label>
+              <Label>Duplicate</Label>
               <Select value={mode} onChange={(e) => setMode(e.target.value)}>
                 <option value="skip">Skip duplicate</option>
-                {role === "admin" && <option value="update">Update existing (admin)</option>}
-                {role === "admin" && <option value="create_new">Import as new (admin)</option>}
+                {role === "admin" && <option value="update">Update existing</option>}
+                {role === "admin" && <option value="create_new">Import as new</option>}
               </Select>
             </div>
             <div>
-              <Label>Assign imported leads</Label>
+              <Label>Assign to sales</Label>
               <Select value={assigned} onChange={(e) => setAssigned(e.target.value)}>
-                <option value="">Leave unassigned / auto rules</option>
+                <option value="">Unassigned</option>
                 {team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </div>
+            <div className="flex items-end">
+              <Button onClick={confirm} disabled={busy}>{busy ? "Saving…" : "Save leads"}</Button>
+            </div>
           </div>
-          <div className="table-wrap max-h-96 overflow-auto">
-            <table className="w-full text-xs">
-              <thead className="bg-slate-50"><tr><th className="px-2 py-2">Row</th><th className="px-2 py-2">Status</th><th className="px-2 py-2">Error</th><th className="px-2 py-2">Mobile</th><th className="px-2 py-2">Name</th></tr></thead>
-              <tbody>
-                {preview.rows.map((r) => (
-                  <tr key={r.id} className="border-t">
-                    <td className="px-2 py-1">{r.row_number}</td>
-                    <td className="px-2 py-1 capitalize">{r.status}</td>
-                    <td className="px-2 py-1 text-rose-600">{r.error}</td>
-                    <td className="px-2 py-1">{r.payload.mobile}</td>
-                    <td className="px-2 py-1">{r.payload.company_name || r.payload.contact_person || r.payload.student_name}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Button onClick={confirm} disabled={busy}>11–12. Confirm import</Button>
+          <ExcelSheet columns={previewColumns} rows={previewRows} leadIdKey="none" />
         </div>
       )}
+
+      <div className="space-y-3">
+        <h2 className="text-lg font-extrabold">Pehle ke uploads</h2>
+        <p className="text-sm text-slate-500">Batch pe click karke poori Excel sheet kholo.</p>
+        <div className="table-wrap">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">File</th>
+                <th className="px-4 py-3">Category</th>
+                <th className="px-4 py-3">Rows</th>
+                <th className="px-4 py-3">When</th>
+                <th className="px-4 py-3"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.length === 0 && (
+                <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">Abhi koi upload nahi hai.</td></tr>
+              )}
+              {history.map((b) => (
+                <tr key={b.id} className="border-t">
+                  <td className="px-4 py-2 font-semibold">{b.file_name || b.batch_number}<div className="font-mono text-xs text-electric">{b.batch_number}</div></td>
+                  <td className="px-4 py-2">{b.category_name || "—"}</td>
+                  <td className="px-4 py-2 space-x-1">
+                    <Badge tone="green">{b.success_count}</Badge>
+                    <Badge tone="amber">{b.duplicate_count}</Badge>
+                    <Badge tone="rose">{b.failed_count}</Badge>
+                  </td>
+                  <td className="px-4 py-2 text-slate-500">{formatDateTime(b.created_at)}</td>
+                  <td className="px-4 py-2">
+                    <Link href={`/crm/imports/${b.id}`}><Button size="sm">Open sheet</Button></Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   );
 }

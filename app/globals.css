@@ -28,6 +28,26 @@ body {
   @apply overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900;
 }
 
+.excel-sheet {
+  @apply w-full min-w-max border-collapse text-xs;
+}
+
+.excel-sheet th {
+  @apply sticky top-0 z-10 whitespace-nowrap border border-slate-200 bg-[#e7e6e6] px-2 py-1.5 text-left font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200;
+}
+
+.excel-sheet td {
+  @apply max-w-[220px] truncate whitespace-nowrap border border-slate-200 bg-white px-2 py-1 text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100;
+}
+
+.excel-sheet tr:nth-child(even) td {
+  @apply bg-[#f8f8f8] dark:bg-slate-900/80;
+}
+
+.excel-sheet tr:hover td {
+  @apply bg-blue-50 dark:bg-slate-800;
+}
+
 input[type="date"]::-webkit-calendar-picker-indicator {
   cursor: pointer;
 }

@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { CategoryFilter } from "@/components/crm/category-filter";
-import { api } from "@/lib/api";
-import { BusinessCategory, heatTone, statusTone } from "@/lib/crm";
+import { ExcelSheet, prettyHeader, type SheetColumn } from "@/components/crm/excel-sheet";
+import { api, downloadFile } from "@/lib/api";
+import { BusinessCategory } from "@/lib/crm";
 import { LEAD_SOURCES, LEAD_STATUSES, type Lead } from "@/lib/enterprise";
 import { Paginated } from "@/lib/types";
-import { formatDateTime } from "@/lib/utils";
 
 export default function AllLeadsPage() {
   const [cats, setCats] = useState<BusinessCategory[]>([]);
@@ -21,9 +20,10 @@ export default function AllLeadsPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [source, setSource] = useState("");
+  const pageSize = 100;
 
   function load(p = page, cat = slug) {
-    const params = new URLSearchParams({ page: String(p), page_size: "20" });
+    const params = new URLSearchParams({ page: String(p), page_size: String(pageSize) });
     if (q) params.set("search", q);
     if (status) params.set("status", status);
     if (source) params.set("source", source);
@@ -39,14 +39,68 @@ export default function AllLeadsPage() {
     load(1, "all");
   }, []);
 
+  const extraKeys = useMemo(() => {
+    const keys = new Set<string>();
+    rows.forEach((l) => Object.keys(l.category_data || {}).forEach((k) => keys.add(k)));
+    return [...keys];
+  }, [rows]);
+
+  const columns: SheetColumn[] = [
+    { key: "lead_number", label: "Lead ID" },
+    { key: "company_name", label: "Company / Customer" },
+    { key: "contact_person", label: "Contact" },
+    { key: "mobile", label: "Mobile" },
+    { key: "whatsapp", label: "WhatsApp" },
+    { key: "email", label: "Email" },
+    { key: "city", label: "City" },
+    { key: "state", label: "State" },
+    { key: "category_name", label: "Category" },
+    { key: "source", label: "Source" },
+    { key: "campaign_name", label: "Campaign" },
+    { key: "status", label: "Status" },
+    { key: "heat", label: "Priority" },
+    { key: "assigned_to_name", label: "Assigned" },
+    { key: "product_interest", label: "Product Interest" },
+    ...extraKeys.map((key) => ({ key: `c.${key}`, label: prettyHeader(key) })),
+  ];
+
+  const sheetRows = rows.map((l) => {
+    const row: Record<string, string | number | null | undefined> = {
+      id: l.id,
+      lead: l.id,
+      lead_number: l.lead_number,
+      company_name: l.company_name,
+      contact_person: l.contact_person,
+      mobile: l.mobile,
+      whatsapp: l.whatsapp,
+      email: l.email,
+      city: l.city,
+      state: l.state,
+      category_name: l.category_name,
+      source: l.source,
+      campaign_name: l.campaign_name,
+      status: l.status,
+      heat: l.heat,
+      assigned_to_name: l.assigned_to_name,
+      product_interest: l.product_interest,
+    };
+    Object.entries(l.category_data || {}).forEach(([k, v]) => {
+      row[`c.${k}`] = v;
+    });
+    return row;
+  });
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-navy dark:text-white">All Leads</h1>
-          <p className="text-sm text-slate-500">{count} records</p>
+          <p className="text-sm text-slate-500">{count} records · Excel jaisi sheet · row click karke lead kholo</p>
         </div>
-        <Link href="/crm/leads/new"><Button>Add new lead</Button></Link>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => downloadFile("/api/erp/leads/export/", "leads.xlsx")}>Download Excel</Button>
+          <Link href="/crm/leads/new"><Button>Add lead</Button></Link>
+        </div>
       </div>
       <CategoryFilter categories={cats} value={slug} onChange={(v) => { setSlug(v); setPage(1); load(1, v); }} />
       <div className="flex flex-wrap gap-2">
@@ -61,44 +115,10 @@ export default function AllLeadsPage() {
         </Select>
         <Button type="button" variant="outline" onClick={() => { setPage(1); load(1); }}>Filter</Button>
       </div>
-      <div className="table-wrap">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800">
-            <tr>
-              <th className="px-4 py-3">Lead ID</th>
-              <th className="px-4 py-3">Customer</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Source</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Priority</th>
-              <th className="px-4 py-3">Assigned</th>
-              <th className="px-4 py-3">Created</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No leads found.</td></tr>
-            )}
-            {rows.map((l) => (
-              <tr key={l.id} className="border-t hover:bg-slate-50 dark:hover:bg-slate-800">
-                <td className="px-4 py-2 font-mono text-electric">
-                  <Link href={`/crm/leads/${l.id}`}>{l.lead_number}</Link>
-                </td>
-                <td className="px-4 py-2 font-semibold">{l.company_name}<div className="text-xs text-slate-500">{l.contact_person} · {l.mobile}</div></td>
-                <td className="px-4 py-2"><Badge>{l.category_name || "—"}</Badge></td>
-                <td className="px-4 py-2 capitalize">{l.source.replace("_", " ")}</td>
-                <td className="px-4 py-2"><Badge tone={statusTone[l.status] || "slate"}>{l.status.replace("_", " ")}</Badge></td>
-                <td className="px-4 py-2"><Badge tone={heatTone[l.heat || "warm"]}>{(l.heat || "warm").toUpperCase()}</Badge></td>
-                <td className="px-4 py-2">{l.assigned_to_name || "Unassigned"}</td>
-                <td className="px-4 py-2 text-slate-500">{formatDateTime(l.created_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ExcelSheet columns={columns} rows={sheetRows} />
       <div className="flex gap-2">
         <Button variant="outline" disabled={page <= 1} onClick={() => { const p = page - 1; setPage(p); load(p); }}>Previous</Button>
-        <Button variant="outline" disabled={page * 20 >= count} onClick={() => { const p = page + 1; setPage(p); load(p); }}>Next</Button>
+        <Button variant="outline" disabled={page * pageSize >= count} onClick={() => { const p = page + 1; setPage(p); load(p); }}>Next</Button>
       </div>
     </div>
   );
