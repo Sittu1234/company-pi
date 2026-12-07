@@ -15,6 +15,17 @@ import { getStoredUser } from "@/lib/auth";
 import { User } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils";
 
+type LeadTimeline = {
+  activities: {
+    id: number;
+    kind: string;
+    title: string;
+    body: string;
+    created_by_name?: string;
+    created_at: string;
+  }[];
+};
+
 export default function LeadDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -23,13 +34,13 @@ export default function LeadDetailPage() {
   const [note, setNote] = useState("");
   const [followAt, setFollowAt] = useState("");
   const [lost, setLost] = useState("");
-  const [timeline, setTimeline] = useState<{ activities: { id: number; kind: string; title: string; body: string; created_by_name?: string; created_at: string }[] }>({ activities: [] });
+  const [timeline, setTimeline] = useState<LeadTimeline>({ activities: [] });
   const [edit, setEdit] = useState(false);
   const role = getStoredUser()?.role;
 
   function load() {
     api<Lead>(`/api/erp/leads/${params.id}/`).then(setLead);
-    api(`/api/erp/leads/${params.id}/timeline/`).then(setTimeline).catch(() => {});
+    api<LeadTimeline>(`/api/erp/leads/${params.id}/timeline/`).then(setTimeline).catch(() => {});
   }
 
   useEffect(() => {
