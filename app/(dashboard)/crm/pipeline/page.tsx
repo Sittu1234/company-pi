@@ -1,24 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { DragEvent, useEffect, useMemo, useState } from "react";
+import { DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { MoreHorizontal, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
-import { PageHeader, StatCard } from "@/components/ui/page";
+import { Breadcrumbs, PageHeader, StatCard } from "@/components/ui/page";
 import { api, downloadFile } from "@/lib/api";
-import { BusinessCategory, heatTone } from "@/lib/crm";
+import { BusinessCategory, canAssignLeads, heatTone } from "@/lib/crm";
+import { getStoredUser } from "@/lib/auth";
 import { LEAD_HEATS, LEAD_STATUSES, type Lead } from "@/lib/enterprise";
 import { Paginated, User } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
-const COL_W = 292;
+const COL_W = 288;
 
 export default function PipelinePage() {
+  const user = getStoredUser();
+  const canSeeTeam = user?.role === "admin" || user?.role === "md" || user?.role === "manager";
+  const canAssign = canAssignLeads(user?.role);
+
   const [cats, setCats] = useState<BusinessCategory[]>([]);
   const [team, setTeam] = useState<User[]>([]);
+  const [scope, setScope] = useState<"all" | "mine">(canSeeTeam ? "all" : "mine");
   const [slug, setSlug] = useState("all");
   const [assigned, setAssigned] = useState("");
   const [heat, setHeat] = useState("");
@@ -32,11 +38,19 @@ export default function PipelinePage() {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [menuId, setMenuId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  function assigneeId() {
+    if (scope === "mine" && user?.id) return String(user.id);
+    if (canSeeTeam && assigned) return assigned;
+    return "";
+  }
 
   function qs(status: string) {
     const p = new URLSearchParams({ status, page_size: "80" });
     if (slug !== "all") p.set("category_slug", slug);
-    if (assigned) p.set("assigned_to", assigned);
+    const who = assigneeId();
+    if (who) p.set("assigned_to", who);
     if (heat) p.set("heat", heat);
     if (q.trim()) p.set("search", q.trim());
     if (dateFrom) p.set("date_from", dateFrom);
@@ -47,7 +61,8 @@ export default function PipelinePage() {
   function exportQs() {
     const p = new URLSearchParams();
     if (slug !== "all") p.set("category_slug", slug);
-    if (assigned) p.set("assigned_to", assigned);
+    const who = assigneeId();
+    if (who) p.set("assigned_to", who);
     if (heat) p.set("heat", heat);
     if (q.trim()) p.set("search", q.trim());
     if (dateFrom) p.set("date_from", dateFrom);
@@ -57,6 +72,7 @@ export default function PipelinePage() {
 
   function load() {
     setLoading(true);
+    setMenuId(null);
     Promise.all(
       LEAD_STATUSES.map(([status]) =>
         api<Paginated<Lead>>(`/api/erp/leads/?${qs(status)}`).then((d) => [status, d] as const)
@@ -72,8 +88,25 @@ export default function PipelinePage() {
 
   useEffect(() => {
     api<BusinessCategory[]>("/api/erp/crm-categories/").then(setCats);
-    api<User[]>("/api/auth/users/sales_team/").then(setTeam).catch(() => {});
+    if (canSeeTeam) api<User[]>("/api/auth/users/sales_team/").then(setTeam).catch(() => {});
     load();
+  }, []);
+
+  const boot = useRef(true);
+  useEffect(() => {
+    if (boot.current) {
+      boot.current = false;
+      return;
+    }
+    load();
+  }, [scope]);
+
+  useEffect(() => {
+    function close(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuId(null);
+    }
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
   }, []);
 
   const total = useMemo(() => Object.values(counts).reduce((s, n) => s + n, 0), [counts]);
@@ -89,20 +122,22 @@ export default function PipelinePage() {
     setQ("");
     setDateFrom("");
     setDateTo("");
-    setTimeout(() => {
-      const p = new URLSearchParams({ page_size: "80" });
-      setLoading(true);
-      Promise.all(
-        LEAD_STATUSES.map(([status]) =>
-          api<Paginated<Lead>>(`/api/erp/leads/?${new URLSearchParams({ status, page_size: "80" })}`).then((d) => [status, d] as const)
-        )
-      )
-        .then((pairs) => {
-          setGroups(Object.fromEntries(pairs.map(([s, d]) => [s, d.results])));
-          setCounts(Object.fromEntries(pairs.map(([s, d]) => [s, d.count])));
-        })
-        .finally(() => setLoading(false));
-    }, 0);
+    setScope(canSeeTeam ? "all" : "mine");
+    setLoading(true);
+    const base = new URLSearchParams({ page_size: "80" });
+    if (!canSeeTeam && user?.id) base.set("assigned_to", String(user.id));
+    Promise.all(
+      LEAD_STATUSES.map(([status]) => {
+        const p = new URLSearchParams(base);
+        p.set("status", status);
+        return api<Paginated<Lead>>(`/api/erp/leads/?${p}`).then((d) => [status, d] as const);
+      })
+    )
+      .then((pairs) => {
+        setGroups(Object.fromEntries(pairs.map(([s, d]) => [s, d.results])));
+        setCounts(Object.fromEntries(pairs.map(([s, d]) => [s, d.count])));
+      })
+      .finally(() => setLoading(false));
   }
 
   function snapshot() {
@@ -125,9 +160,7 @@ export default function PipelinePage() {
     const prev = snapshot();
     setGroups((g) => {
       const next: Record<string, Lead[]> = {};
-      for (const [st, list] of Object.entries(g)) {
-        next[st] = list.filter((x) => x.id !== lead.id);
-      }
+      for (const [st, list] of Object.entries(g)) next[st] = list.filter((x) => x.id !== lead.id);
       next[status] = [{ ...lead, status }, ...(next[status] || [])];
       return next;
     });
@@ -152,21 +185,20 @@ export default function PipelinePage() {
     }
   }
 
-  function onDrop(e: DragEvent, status: string) {
-    e.preventDefault();
-    setOver(null);
-    if (dragging) move(dragging, status);
-    setDragging(null);
-  }
-
   function overdue(lead: Lead) {
-    if (!lead.next_follow_up) return false;
-    if (lead.status === "won" || lead.status === "lost") return false;
+    if (!lead.next_follow_up || lead.status === "won" || lead.status === "lost") return false;
     return new Date(lead.next_follow_up) < new Date();
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 overflow-x-hidden">
+      <Breadcrumbs
+        items={[
+          { href: "/dashboard", label: "Home" },
+          { href: "/crm", label: "CRM" },
+          { label: "Sales Pipeline" },
+        ]}
+      />
       <PageHeader
         title="Sales Pipeline"
         description="Track and manage leads across every stage."
@@ -182,6 +214,22 @@ export default function PipelinePage() {
         }
       />
 
+      <div className="flex flex-wrap gap-2">
+        {canSeeTeam && (
+          <Button type="button" size="sm" variant={scope === "all" ? "default" : "outline"} onClick={() => setScope("all")}>
+            All pipeline
+          </Button>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant={scope === "mine" ? "default" : "outline"}
+          onClick={() => { setScope("mine"); setAssigned(""); }}
+        >
+          My pipeline
+        </Button>
+      </div>
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Total Leads" value={total} />
         <StatCard label="Active Leads" value={active} />
@@ -190,9 +238,9 @@ export default function PipelinePage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <div className="min-w-[180px] flex-1">
+        <div className="min-w-[160px] flex-1">
           <Label>Search</Label>
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, mobile or Lead ID" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, mobile or Lead ID" onKeyDown={(e) => e.key === "Enter" && load()} />
         </div>
         <div>
           <Label>Category</Label>
@@ -203,15 +251,17 @@ export default function PipelinePage() {
             ))}
           </Select>
         </div>
-        <div>
-          <Label>Employee</Label>
-          <Select value={assigned} onChange={(e) => setAssigned(e.target.value)} className="w-44">
-            <option value="">All employees</option>
-            {team.map((u) => (
-              <option key={u.id} value={u.id}>{u.name}</option>
-            ))}
-          </Select>
-        </div>
+        {canSeeTeam && scope === "all" && (
+          <div>
+            <Label>Employee</Label>
+            <Select value={assigned} onChange={(e) => setAssigned(e.target.value)} className="w-44">
+              <option value="">All employees</option>
+              {team.map((u) => (
+                <option key={u.id} value={u.id}>{u.name}</option>
+              ))}
+            </Select>
+          </div>
+        )}
         <div>
           <Label>Priority</Label>
           <Select value={heat} onChange={(e) => setHeat(e.target.value)} className="w-32">
@@ -233,8 +283,8 @@ export default function PipelinePage() {
         <Button type="button" variant="outline" onClick={reset}>Reset</Button>
       </div>
 
-      <div className="-mx-4 overflow-x-auto pb-3 md:-mx-6">
-        <div className="flex gap-3 px-4 md:px-6" style={{ minWidth: LEAD_STATUSES.length * (COL_W + 12) + 24 }}>
+      <div className="w-full overflow-x-auto overscroll-x-contain rounded-xl border border-slate-200 bg-[#F5F7FB] p-3 dark:border-slate-800 dark:bg-slate-950">
+        <div className="inline-flex gap-3 pr-2">
           {LEAD_STATUSES.map(([status, label]) => {
             const list = groups[status] || [];
             const n = counts[status] || 0;
@@ -243,23 +293,25 @@ export default function PipelinePage() {
               <section
                 key={status}
                 style={{ width: COL_W }}
-                className={`shrink-0 rounded-xl border p-2 ${
-                  isOver ? "border-electric bg-blue-50/60 dark:bg-slate-800" : "border-slate-200 bg-[#F5F7FB] dark:border-slate-800 dark:bg-slate-900/60"
+                className={`flex w-[288px] shrink-0 flex-col rounded-xl border p-2 ${
+                  isOver ? "border-electric bg-blue-50/70" : "border-slate-200 bg-white/80 dark:border-slate-800 dark:bg-slate-900"
                 }`}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setOver(status);
-                }}
+                onDragOver={(e) => { e.preventDefault(); setOver(status); }}
                 onDragLeave={() => setOver((v) => (v === status ? null : v))}
-                onDrop={(e) => onDrop(e, status)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(null);
+                  if (dragging) move(dragging, status);
+                  setDragging(null);
+                }}
               >
-                <header className="mb-2 flex items-center justify-between rounded-lg bg-white px-3 py-2 shadow-card dark:bg-slate-900">
+                <header className="mb-2 flex h-10 items-center justify-between rounded-lg bg-slate-50 px-3 dark:bg-slate-800">
                   <h2 className="text-[13px] font-semibold text-ink">{label}</h2>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-navy dark:bg-slate-800">{n}</span>
+                  <span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{n}</span>
                 </header>
-                <div className="max-h-[calc(100vh-340px)] min-h-[220px] space-y-2 overflow-y-auto pr-0.5">
+                <div className="max-h-[min(620px,calc(100vh-360px))] min-h-[200px] space-y-2 overflow-y-auto">
                   {list.length === 0 && (
-                    <p className="px-2 py-8 text-center text-xs text-muted">No leads in this stage</p>
+                    <p className="px-2 py-10 text-center text-xs text-muted">No leads in this stage</p>
                   )}
                   {list.map((l) => {
                     const late = overdue(l);
@@ -269,57 +321,46 @@ export default function PipelinePage() {
                         draggable={savingId !== l.id}
                         onDragStart={() => { setDragging(l); setMenuId(null); }}
                         onDragEnd={() => { setDragging(null); setOver(null); }}
-                        className={`relative rounded-xl border bg-white p-3 shadow-card dark:border-slate-700 dark:bg-slate-900 ${
-                          dragging?.id === l.id ? "opacity-50" : ""
-                        } ${late ? "border-amber-300" : "border-slate-200"}`}
+                        className={`relative rounded-xl border bg-white p-3 shadow-card ${
+                          dragging?.id === l.id ? "opacity-40" : ""
+                        } ${late ? "border-amber-300" : "border-slate-200"} dark:border-slate-700 dark:bg-slate-900`}
                       >
                         {savingId === l.id && (
-                          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/70 text-xs font-semibold text-navy dark:bg-slate-900/70">
-                            Saving…
-                          </div>
+                          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/75 text-xs font-semibold text-navy">Saving…</div>
                         )}
                         <div className="mb-1 flex items-start justify-between gap-2">
-                          <Link href={`/crm/leads/${l.id}`} className="font-mono text-[11px] text-electric hover:underline">
-                            {l.lead_number}
-                          </Link>
+                          <Link href={`/crm/leads/${l.id}`} className="font-mono text-[11px] text-electric hover:underline">{l.lead_number}</Link>
                           <button
                             type="button"
                             className="rounded p-0.5 text-muted hover:bg-slate-100"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setMenuId(menuId === l.id ? null : l.id);
-                            }}
+                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setMenuId(menuId === l.id ? null : l.id); }}
                           >
                             <MoreHorizontal size={14} />
                           </button>
                         </div>
                         {menuId === l.id && (
-                          <div className="absolute right-2 top-8 z-20 w-36 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                          <div ref={menuRef} className="absolute right-2 top-8 z-20 w-40 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-900">
                             <Link className="block px-3 py-1.5 hover:bg-slate-50" href={`/crm/leads/${l.id}`}>View lead</Link>
                             <Link className="block px-3 py-1.5 hover:bg-slate-50" href={`/crm/leads/${l.id}`}>Edit lead</Link>
-                            <Link className="block px-3 py-1.5 hover:bg-slate-50" href={`/crm/leads/${l.id}`}>Assign lead</Link>
+                            {canAssign && <Link className="block px-3 py-1.5 hover:bg-slate-50" href={`/crm/leads/${l.id}`}>Assign lead</Link>}
                             <Link className="block px-3 py-1.5 hover:bg-slate-50" href={`/crm/leads/${l.id}`}>Add follow-up</Link>
                           </div>
                         )}
                         <Link href={`/crm/leads/${l.id}`} className="block" onClick={(e) => { if (dragging) e.preventDefault(); }}>
                           <p className="truncate text-[13px] font-semibold text-ink">{l.company_name || l.contact_person}</p>
                           <p className="mt-0.5 text-[12px] text-muted">{l.mobile || "No mobile"}</p>
-                          <p className="mt-1 truncate text-[12px] text-muted">{l.category_name || "No category"}{l.product_interest ? ` · ${l.product_interest}` : ""}</p>
+                          <p className="mt-1 truncate text-[12px] text-muted">{l.category_name || "No category"}</p>
                           <p className="mt-1 truncate text-[12px] text-muted">{l.assigned_to_name || "Unassigned"}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
                             <Badge tone={heatTone[l.heat || "warm"]}>{(l.heat || "warm").toUpperCase()}</Badge>
                             {late && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Overdue</span>}
                           </div>
-                          <div className="mt-2 space-y-0.5 text-[11px] text-muted">
-                            <p>Follow-up: {l.next_follow_up ? formatDate(l.next_follow_up) : "—"}</p>
-                          </div>
+                          <p className="mt-2 text-[11px] text-muted">Follow-up: {l.next_follow_up ? formatDate(l.next_follow_up) : "—"}</p>
                         </Link>
                       </article>
                     );
                   })}
-                  {n > list.length && (
-                    <p className="px-1 text-center text-[11px] text-muted">Showing {list.length} of {n}</p>
-                  )}
+                  {n > list.length && <p className="text-center text-[11px] text-muted">Showing {list.length} of {n}</p>}
                 </div>
               </section>
             );
