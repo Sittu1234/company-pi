@@ -1,4 +1,14 @@
-export type Role = "admin" | "sales" | "accountant" | "hr" | "manager" | "technician" | "dealer";
+export type Role =
+  | "admin"
+  | "md"
+  | "sales"
+  | "accountant"
+  | "hr"
+  | "manager"
+  | "technician"
+  | "digital_marketing"
+  | "counselling"
+  | "dealer";
 
 export type User = {
   id: number;

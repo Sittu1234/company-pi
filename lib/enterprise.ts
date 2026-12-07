@@ -1,4 +1,14 @@
-export type Role = "admin" | "sales" | "accountant" | "hr" | "manager" | "technician" | "dealer";
+export type Role =
+  | "admin"
+  | "md"
+  | "sales"
+  | "accountant"
+  | "hr"
+  | "manager"
+  | "technician"
+  | "digital_marketing"
+  | "counselling"
+  | "dealer";
 
 export type Lead = {
   id: number;
@@ -6,27 +16,46 @@ export type Lead = {
   company_name: string;
   contact_person: string;
   mobile: string;
+  alternate_mobile?: string;
+  whatsapp?: string;
   email: string;
   state: string;
   city: string;
+  pincode?: string;
+  address?: string;
   source: string;
   status: string;
+  heat?: string;
+  category?: number | null;
+  category_name?: string;
+  category_slug?: string;
+  campaign?: number | null;
+  campaign_title?: string;
+  campaign_name?: string;
+  lead_type?: string;
   assigned_to?: number | null;
   assigned_to_name?: string;
+  assigned_department?: number | null;
+  department_name?: string;
   product_interest: string;
+  quantity_required?: string;
+  expected_budget?: string;
   notes: string;
+  category_data?: Record<string, string>;
   next_follow_up?: string | null;
   priority_score: number;
   converted_dealer?: number | null;
   converted_dealer_name?: string;
   lost_reason?: string;
+  import_batch_number?: string;
+  created_by_name?: string;
   followup_suggestion?: string;
   email_draft?: string;
   whatsapp_draft?: string;
   whatsapp_url?: string;
   mailto?: string;
   call_notes?: { id: number; body: string; author_name?: string; created_at: string }[];
-  followups?: { id: number; due_at: string; notes: string; is_done: boolean }[];
+  followups?: { id: number; due_at: string; notes: string; is_done: boolean; outcome?: string }[];
   created_at?: string;
 };
 
@@ -152,22 +181,33 @@ export type NotificationRow = {
 };
 
 export const LEAD_SOURCES = [
-  ["website", "Website"],
   ["indiamart", "IndiaMART"],
   ["facebook", "Facebook"],
   ["instagram", "Instagram"],
-  ["linkedin", "LinkedIn"],
+  ["google_ads", "Google Ads"],
+  ["google_search", "Google Search"],
+  ["website", "Website"],
   ["justdial", "Justdial"],
-  ["referral", "Referral"],
+  ["tradeindia", "TradeIndia"],
+  ["whatsapp", "WhatsApp"],
   ["direct", "Direct Call"],
+  ["referral", "Referral"],
+  ["walkin", "Walk-in"],
+  ["other", "Other"],
 ];
 
 export const LEAD_STATUSES = [
   ["new", "New"],
   ["contacted", "Contacted"],
-  ["follow_up", "Follow Up"],
   ["interested", "Interested"],
+  ["follow_up", "Follow-up"],
   ["negotiation", "Negotiation"],
-  ["won", "Won"],
+  ["won", "Converted / Won"],
   ["lost", "Lost"],
+];
+
+export const LEAD_HEATS = [
+  ["hot", "Hot"],
+  ["warm", "Warm"],
+  ["cold", "Cold"],
 ];

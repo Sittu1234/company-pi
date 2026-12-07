@@ -108,11 +108,14 @@ export default function TeamPage() {
           <Label>Role</Label>
           <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
             <option value="sales">Sales Executive</option>
+            <option value="digital_marketing">Digital Marketing Employee</option>
+            <option value="counselling">Counselling Executive</option>
             <option value="accountant">Accountant</option>
             <option value="hr">HR</option>
-            <option value="manager">Manager</option>
+            <option value="manager">Sales Manager</option>
             <option value="technician">Technician</option>
-            <option value="admin">Admin / MD</option>
+            <option value="md">MD</option>
+            <option value="admin">Admin</option>
           </Select>
         </div>
         <div>

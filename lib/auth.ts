@@ -87,6 +87,18 @@ export function isInternal(role?: string) {
   return !!role && role !== "dealer";
 }
 
+export function isDigitalMarketing(role?: string) {
+  return role === "digital_marketing";
+}
+
+export function isCounselling(role?: string) {
+  return role === "counselling";
+}
+
+export function isMd(role?: string) {
+  return role === "md";
+}
+
 export function isCompanyViewer(role?: string) {
   return role === "admin" || role === "accountant";
 }
@@ -97,5 +109,6 @@ export function canDeleteParties(role?: string) {
 
 export function homePath(role?: string) {
   if (role === "dealer") return "/portal";
+  if (role === "digital_marketing" || role === "counselling") return "/crm";
   return "/dashboard";
 }

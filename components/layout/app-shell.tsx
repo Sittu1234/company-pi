@@ -11,6 +11,7 @@ import {
   CalendarCheck,
   CalendarDays,
   ClipboardList,
+  Filter,
   FileStack,
   FileText,
   FolderOpen,
@@ -25,6 +26,7 @@ import {
   Store,
   UserCog,
   Users,
+  Megaphone,
   Warehouse,
   Wrench,
   Menu,
@@ -53,15 +55,33 @@ const GROUPS: NavGroup[] = [
   {
     title: "Overview",
     items: [
-      { href: "/dashboard", label: "Dashboard", salesLabel: "My Dashboard", accountantLabel: "Accounts Dashboard", icon: LayoutDashboard, roles: ["admin", "sales", "accountant", "hr", "manager", "technician"] },
-      { href: "/md", label: "MD Dashboard", icon: BarChart3, roles: ["admin"] },
+      { href: "/dashboard", label: "Dashboard", salesLabel: "My Dashboard", accountantLabel: "Accounts Dashboard", icon: LayoutDashboard, roles: ["admin", "md", "sales", "accountant", "hr", "manager", "technician"] },
+      { href: "/md", label: "MD Dashboard", icon: BarChart3, roles: ["admin", "md"] },
       { href: "/ai-assistant", label: "AI Sales Assistant", icon: Sparkles, roles: ["admin", "sales", "manager"] },
+    ],
+  },
+  {
+    title: "CRM",
+    items: [
+      { href: "/crm", label: "CRM Dashboard", icon: LayoutDashboard, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
+      { href: "/crm/leads", label: "All Leads", salesLabel: "My Leads", icon: Users, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
+      { href: "/crm/leads/new", label: "Add New Lead", icon: ClipboardList, roles: ["admin", "sales", "manager", "digital_marketing", "counselling"] },
+      { href: "/crm/upload", label: "Bulk Lead Upload", icon: FileStack, roles: ["admin", "manager", "digital_marketing"] },
+      { href: "/crm/pipeline", label: "Lead Pipeline", icon: Filter, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
+      { href: "/crm/followups", label: "Follow-up Management", icon: CalendarCheck, roles: ["admin", "md", "sales", "manager", "counselling"] },
+      { href: "/crm/campaigns", label: "Campaign Management", icon: Sparkles, roles: ["admin", "md", "manager", "digital_marketing"] },
+      { href: "/crm/assignment", label: "Lead Assignment", icon: UserCog, roles: ["admin", "manager"] },
+      { href: "/crm/marketing", label: "Digital Marketing Team", icon: Megaphone, roles: ["admin", "md", "manager", "digital_marketing"] },
+      { href: "/crm/sales-team", label: "Sales Team", icon: Briefcase, roles: ["admin", "md", "manager", "sales"] },
+      { href: "/crm/imports", label: "Import History", icon: FolderOpen, roles: ["admin", "manager", "digital_marketing"] },
+      { href: "/crm/reports", label: "Lead Reports", icon: BarChart3, roles: ["admin", "md", "manager", "sales"] },
+      { href: "/crm/lost", label: "Lost Leads", icon: Activity, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
+      { href: "/crm/settings", label: "Lead Settings", icon: Settings, roles: ["admin"] },
     ],
   },
   {
     title: "Sales",
     items: [
-      { href: "/crm", label: "CRM & Leads", salesLabel: "My Leads", icon: Users, roles: ["admin", "sales", "manager"] },
       { href: "/dealers", label: "Dealers", salesLabel: "My Dealers", icon: Store, roles: ["admin", "sales", "accountant"] },
       { href: "/invoices", label: "Quotations / PI", salesLabel: "My PIs", accountantLabel: "All PIs", icon: FileText, roles: ["admin", "sales", "accountant"] },
       { href: "/price-list", label: "Price List", icon: IndianRupee, roles: ["admin", "sales", "accountant"] },
@@ -190,7 +210,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-blue-200/80">{group.title}</p>
               <div className="space-y-0.5">
                 {group.items.map((item) => {
-                  const active = pathname === item.href || pathname.startsWith(item.href + "/");
+                  const active =
+                    item.href === "/crm"
+                      ? pathname === "/crm"
+                      : pathname === item.href || pathname.startsWith(item.href + "/");
                   const Icon = item.icon;
                   return (
                     <Link

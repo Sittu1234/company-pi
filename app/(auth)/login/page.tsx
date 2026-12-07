@@ -11,11 +11,13 @@ import { setSession, homePath } from "@/lib/auth";
 import type { Role, User } from "@/lib/types";
 
 const ROLE_OPTIONS: { value: Role; label: string; id: string; password: string }[] = [
-  { value: "admin", label: "Admin / MD", id: "KT001", password: "Admin@123" },
+  { value: "admin", label: "Admin", id: "KT001", password: "Admin@123" },
   { value: "sales", label: "Sales", id: "KT002", password: "Sales@123" },
   { value: "accountant", label: "Accountant", id: "KT003", password: "Accounts@123" },
+  { value: "digital_marketing", label: "Digital Marketing", id: "KT010", password: "Marketing@123" },
+  { value: "counselling", label: "Counselling", id: "KT011", password: "Counsel@123" },
   { value: "hr", label: "HR", id: "", password: "" },
-  { value: "manager", label: "Manager", id: "", password: "" },
+  { value: "manager", label: "Sales Manager", id: "", password: "" },
   { value: "technician", label: "Technician", id: "", password: "" },
 ];
 
