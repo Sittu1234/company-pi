@@ -64,7 +64,7 @@ const GROUPS: NavGroup[] = [
       { href: "/crm", label: "CRM Dashboard", icon: LayoutDashboard, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
       { href: "/crm/leads", label: "All Leads", salesLabel: "My Leads", icon: Users, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
       { href: "/crm/leads/new", label: "Add Lead", icon: ClipboardList, roles: ["admin", "sales", "manager", "digital_marketing", "counselling"] },
-      { href: "/crm/upload", label: "Excel Upload", icon: FileStack, roles: ["admin", "manager", "digital_marketing"] },
+      { href: "/crm/upload", label: "Bulk Add Leads", icon: FileStack, roles: ["admin", "manager", "digital_marketing", "sales", "counselling"] },
       { href: "/crm/followups", label: "Follow-ups", icon: CalendarCheck, roles: ["admin", "md", "sales", "manager", "counselling"] },
       { href: "/crm/campaigns", label: "Campaigns", icon: Sparkles, roles: ["admin", "md", "manager", "digital_marketing"] },
       { href: "/crm/reports", label: "Reports", icon: BarChart3, roles: ["admin", "md", "manager", "sales"] },
