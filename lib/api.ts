@@ -78,7 +78,16 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
     try {
       data = JSON.parse(text);
     } catch {
-      throw new ApiError(res.ok ? "Unexpected response from server." : "Server error. Please try again.", res.status, text);
+      const lower = (text || "").toLowerCase();
+      const hint =
+        lower.includes("does not exist") || lower.includes("programmingerror")
+          ? "Attendance GPS tables are missing. Run migrate attendance on the backend."
+          : res.status === 502 || res.status === 503
+            ? "Backend is restarting. Wait a few seconds and try again."
+            : res.ok
+              ? "Unexpected response from server."
+              : "Server error. Please try again.";
+      throw new ApiError(hint, res.status, text);
     }
   }
   if (!res.ok) {

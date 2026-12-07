@@ -87,13 +87,17 @@ export default function DashboardPage() {
   }, []);
 
   async function gpsBody() {
-    const g = await captureGps();
-    return JSON.stringify({
-      latitude: g.latitude,
-      longitude: g.longitude,
-      accuracy: g.accuracy,
-      client_timestamp: new Date(g.timestamp).toISOString(),
-    });
+    try {
+      const g = await captureGps();
+      return JSON.stringify({
+        latitude: g.latitude,
+        longitude: g.longitude,
+        accuracy: g.accuracy,
+        client_timestamp: new Date(g.timestamp).toISOString(),
+      });
+    } catch {
+      return JSON.stringify({});
+    }
   }
 
   async function checkIn() {
