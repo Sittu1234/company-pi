@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label, Select } from "@/components/ui/input";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, downloadFile } from "@/lib/api";
 import { BusinessCategory, Campaign, LeadSource } from "@/lib/crm";
 import { INDIAN_STATES, User } from "@/lib/types";
 
@@ -61,6 +61,13 @@ export default function BulkAddPage() {
   const [rows, setRows] = useState<GridRow[]>(() => makeRows(50));
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState({ r: 0, c: 0 });
+  const [mode, setMode] = useState<"grid" | "file">("grid");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<{
+    batch: { id: number; total_rows: number; success_count: number; duplicate_count: number; failed_count: number };
+    rows: { row_number: number; status: string; error: string }[];
+  } | null>(null);
+  const [dupMode, setDupMode] = useState("skip");
 
   useEffect(() => {
     api<BusinessCategory[]>("/api/erp/crm-categories/?is_active=true").then(setCats);
@@ -153,8 +160,11 @@ export default function BulkAddPage() {
             failed += 1;
             continue;
           }
-          let mobile = row.mobile.replace(/\D/g, "").slice(-10);
-          if (mobile.length < 10) mobile = String(9000000000 + i);
+          const mobile = row.mobile.replace(/\D/g, "").slice(-10);
+          if (mobile.length < 10) {
+            failed += 1;
+            continue;
+          }
           try {
             await api("/api/erp/leads/", {
               method: "POST",
@@ -196,20 +206,74 @@ export default function BulkAddPage() {
     }
   }
 
+  async function previewFile() {
+    if (!file) {
+      toast.error("Choose an Excel or CSV file");
+      return;
+    }
+    if (!category) {
+      toast.error("Select category first");
+      return;
+    }
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("category", category);
+      fd.append("source", source);
+      if (campaign) fd.append("campaign", campaign);
+      const res = await api<{
+        batch: { id: number; total_rows: number; success_count: number; duplicate_count: number; failed_count: number };
+        rows: { row_number: number; status: string; error: string }[];
+      }>("/api/erp/leads/import_preview/", { method: "POST", body: fd });
+      setPreview(res);
+      toast.success(`Preview ready: ${res.batch.success_count} valid, ${res.batch.duplicate_count} duplicate, ${res.batch.failed_count} invalid`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Preview failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmFile() {
+    if (!preview?.batch.id) return;
+    setBusy(true);
+    try {
+      await api("/api/erp/leads/import_confirm/", {
+        method: "POST",
+        body: JSON.stringify({
+          batch_id: preview.batch.id,
+          duplicate_mode: dupMode,
+          assigned_to: assigned || null,
+        }),
+      });
+      toast.success("Import saved");
+      router.push(`/crm/imports/${preview.batch.id}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Import confirm failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <form onSubmit={save} className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-navy dark:text-white">Bulk Add Leads</h1>
           <p className="text-sm text-slate-500">
-            Excel jaisi table — Name column mein saare naam, uske bagal mein contact, city, email. Excel se copy-paste bhi chalega.
+            Editable table (up to 500 rows) or Excel/CSV upload with preview. Saves through the backend API.
           </p>
         </div>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={() => setRows((r) => [...r, ...makeRows(10)])}>
-            + 10 rows
-          </Button>
-          <Button type="submit" disabled={busy}>{busy ? "Saving…" : `Save ${filled} leads`}</Button>
+          <Button type="button" variant={mode === "grid" ? "default" : "outline"} onClick={() => setMode("grid")}>Table</Button>
+          <Button type="button" variant={mode === "file" ? "default" : "outline"} onClick={() => setMode("file")}>Excel / CSV</Button>
+          {mode === "grid" && (
+            <>
+              <Button type="button" variant="outline" onClick={() => setRows((r) => (r.length >= 500 ? r : [...r, ...makeRows(Math.min(10, 500 - r.length))]))}>+ 10 rows</Button>
+              <Button type="submit" disabled={busy}>{busy ? "Saving…" : `Save ${filled} leads`}</Button>
+            </>
+          )}
         </div>
       </div>
 
@@ -243,9 +307,52 @@ export default function BulkAddPage() {
         </div>
       </div>
 
-      <p className="text-xs text-slate-500">{filled} rows filled · Enter se next row · Excel se paste supported</p>
+      {mode === "file" && (
+        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-card dark:bg-slate-900">
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <Label>Excel / CSV file</Label>
+              <input type="file" accept=".xlsx,.csv" onChange={(e) => { setFile(e.target.files?.[0] || null); setPreview(null); }} />
+            </div>
+            <Select value={dupMode} onChange={(e) => setDupMode(e.target.value)} className="w-44">
+              <option value="skip">Skip duplicates</option>
+              <option value="update">Update existing (admin)</option>
+              <option value="create_new">Import as new (admin)</option>
+            </Select>
+            <Button type="button" variant="outline" onClick={() => {
+              const slug = cats.find((c) => String(c.id) === category)?.slug || "scooter";
+              downloadFile(`/api/erp/leads/import_template/?category=${slug}`, `${slug}-leads-template.xlsx`);
+            }}>Download template</Button>
+            <Button type="button" onClick={previewFile} disabled={busy}>Preview</Button>
+            {preview && <Button type="button" onClick={confirmFile} disabled={busy}>Confirm import</Button>}
+          </div>
+          {preview && (
+            <p className="text-sm">
+              {preview.batch.total_rows} rows · {preview.batch.success_count} valid · {preview.batch.duplicate_count} duplicate · {preview.batch.failed_count} invalid
+            </p>
+          )}
+          {preview && (
+            <div className="table-wrap max-h-64">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Row</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Error</th></tr></thead>
+                <tbody>
+                  {preview.rows.slice(0, 80).map((r) => (
+                    <tr key={r.row_number} className="border-t">
+                      <td className="px-3 py-1">{r.row_number}</td>
+                      <td className="px-3 py-1 capitalize">{r.status}</td>
+                      <td className="px-3 py-1 text-rose-600">{r.error}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
-      <div className="table-wrap max-h-[70vh]">
+      {mode === "grid" && <p className="text-xs text-slate-500">{filled} rows filled · max 500 · Enter for next row · Excel paste supported</p>}
+
+      {mode === "grid" && <div className="table-wrap max-h-[70vh]">
         <table className="excel-sheet" onPaste={onPaste}>
           <thead>
             <tr>
@@ -290,9 +397,11 @@ export default function BulkAddPage() {
         </table>
       </div>
 
-      <div className="flex justify-end">
-        <Button type="submit" disabled={busy}>{busy ? "Saving…" : `Save ${filled} leads`}</Button>
-      </div>
+      {mode === "grid" && (
+        <div className="flex justify-end">
+          <Button type="submit" disabled={busy}>{busy ? "Saving…" : `Save ${filled} leads`}</Button>
+        </div>
+      )}
     </form>
   );
 }

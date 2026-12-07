@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
+import { toast } from "sonner";
 import { CategoryFilter } from "@/components/crm/category-filter";
 import { ExcelSheet, prettyHeader, type SheetColumn } from "@/components/crm/excel-sheet";
 import { api, downloadFile } from "@/lib/api";
-import { BusinessCategory } from "@/lib/crm";
-import { LEAD_SOURCES, LEAD_STATUSES, type Lead } from "@/lib/enterprise";
-import { Paginated } from "@/lib/types";
+import { BusinessCategory, Campaign, canAssignLeads } from "@/lib/crm";
+import { getStoredUser } from "@/lib/auth";
+import { LEAD_HEATS, LEAD_SOURCES, LEAD_STATUSES, type Lead } from "@/lib/enterprise";
+import { Paginated, User } from "@/lib/types";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 type DateRow = { date: string; count: number; related: string };
@@ -50,8 +52,20 @@ export default function AllLeadsPage() {
   const [source, setSource] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [campaign, setCampaign] = useState("");
+  const [assignedTo, setAssignedTo] = useState("");
+  const [city, setCity] = useState("");
+  const [heat, setHeat] = useState("");
+  const [ordering, setOrdering] = useState("-created_at");
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [team, setTeam] = useState<User[]>([]);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState("");
+  const [bulkAssignee, setBulkAssignee] = useState("");
   const [byDate, setByDate] = useState<DateRow[]>([]);
   const pageSize = 100;
+  const role = getStoredUser()?.role;
+  const canBulk = canAssignLeads(role);
 
   function paramsFor(p: number, cat = slug) {
     const params = new URLSearchParams({ page: String(p), page_size: String(pageSize) });
@@ -61,6 +75,12 @@ export default function AllLeadsPage() {
     if (cat && cat !== "all") params.set("category_slug", cat);
     if (dateFrom) params.set("date_from", dateFrom);
     if (dateTo) params.set("date_to", dateTo);
+    if (campaign) params.set("campaign", campaign);
+    if (assignedTo === "unassigned") params.set("unassigned", "1");
+    else if (assignedTo) params.set("assigned_to", assignedTo);
+    if (city) params.set("city", city);
+    if (heat) params.set("heat", heat);
+    if (ordering) params.set("ordering", ordering);
     return params;
   }
 
@@ -85,8 +105,55 @@ export default function AllLeadsPage() {
 
   useEffect(() => {
     api<BusinessCategory[]>("/api/erp/crm-categories/").then(setCats).catch(() => {});
+    api<{ results: Campaign[] }>("/api/erp/campaigns/?page_size=100").then((d) => setCampaigns(d.results || [])).catch(() => {});
+    api<User[]>("/api/auth/users/sales_team/").then(setTeam).catch(() => {});
     load(1, "all");
   }, []);
+
+  function toggle(id: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    const ids = rows.map((r) => r.id);
+    const allOn = ids.every((id) => selected.has(id));
+    setSelected(allOn ? new Set() : new Set(ids));
+  }
+
+  async function runBulkStatus() {
+    if (!bulkStatus || selected.size === 0) return;
+    try {
+      const res = await api<{ updated: number }>("/api/erp/leads/bulk_status/", {
+        method: "POST",
+        body: JSON.stringify({ lead_ids: [...selected], status: bulkStatus, lost_reason: bulkStatus === "lost" ? "Bulk update" : undefined }),
+      });
+      toast.success(`${res.updated} leads updated`);
+      setSelected(new Set());
+      load(page);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bulk status failed");
+    }
+  }
+
+  async function runBulkAssign() {
+    if (!bulkAssignee || selected.size === 0) return;
+    try {
+      const res = await api<{ assigned: number }>("/api/erp/leads/bulk_assign/", {
+        method: "POST",
+        body: JSON.stringify({ lead_ids: [...selected], assigned_to: Number(bulkAssignee) }),
+      });
+      toast.success(`${res.assigned} leads assigned`);
+      setSelected(new Set());
+      load(page);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Bulk assign failed");
+    }
+  }
 
   const extraKeys = useMemo(() => {
     const keys = new Set<string>();
@@ -112,6 +179,7 @@ export default function AllLeadsPage() {
     { key: "campaign_name", label: "Campaign" },
     { key: "status", label: "Status" },
     { key: "heat", label: "Priority" },
+    { key: "priority_score", label: "Score" },
     { key: "assigned_to_name", label: "Assigned" },
     { key: "created_by_name", label: "Added by" },
     { key: "product_interest", label: "Product Interest" },
@@ -136,6 +204,7 @@ export default function AllLeadsPage() {
       campaign_name: l.campaign_name,
       status: l.status,
       heat: l.heat,
+      priority_score: l.priority_score,
       assigned_to_name: l.assigned_to_name,
       created_by_name: l.created_by_name,
       product_interest: l.product_interest,
@@ -221,9 +290,51 @@ export default function AllLeadsPage() {
           <option value="">All sources</option>
           {LEAD_SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </Select>
+        <Select value={campaign} onChange={(e) => setCampaign(e.target.value)} className="w-44">
+          <option value="">All campaigns</option>
+          {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+        <Select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value)} className="w-44">
+          <option value="">All employees</option>
+          <option value="unassigned">Unassigned</option>
+          {team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </Select>
+        <Select value={heat} onChange={(e) => setHeat(e.target.value)} className="w-36">
+          <option value="">All priority</option>
+          {LEAD_HEATS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </Select>
+        <Input placeholder="City" value={city} onChange={(e) => setCity(e.target.value)} className="w-36" />
+        <Select value={ordering} onChange={(e) => setOrdering(e.target.value)} className="w-44">
+          <option value="-created_at">Newest first</option>
+          <option value="created_at">Oldest first</option>
+          <option value="-priority_score">Highest score</option>
+          <option value="priority_score">Lowest score</option>
+        </Select>
         <Button type="button" variant="outline" onClick={() => { setPage(1); load(1); }}>Filter</Button>
       </div>
-      <ExcelSheet columns={columns} rows={sheetRows} />
+      {canBulk && selected.size > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
+          <span className="text-sm font-semibold">{selected.size} selected</span>
+          <Select value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)} className="w-40">
+            <option value="">Bulk status</option>
+            {LEAD_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Select>
+          <Button type="button" variant="outline" onClick={runBulkStatus}>Update status</Button>
+          <Select value={bulkAssignee} onChange={(e) => setBulkAssignee(e.target.value)} className="w-44">
+            <option value="">Assign to…</option>
+            {team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </Select>
+          <Button type="button" variant="outline" onClick={runBulkAssign}>Assign</Button>
+          <Button type="button" variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Export filtered</Button>
+        </div>
+      )}
+      <ExcelSheet
+        columns={columns}
+        rows={sheetRows}
+        selected={selected}
+        onToggle={canBulk ? toggle : undefined}
+        onToggleAll={canBulk ? toggleAll : undefined}
+      />
       <div className="flex gap-2">
         <Button variant="outline" disabled={page <= 1} onClick={() => { const p = page - 1; setPage(p); load(p); }}>Previous</Button>
         <Button variant="outline" disabled={page * pageSize >= count} onClick={() => { const p = page + 1; setPage(p); load(p); }}>Next</Button>

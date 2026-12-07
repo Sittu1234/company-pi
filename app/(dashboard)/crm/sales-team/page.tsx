@@ -35,6 +35,7 @@ export default function SalesTeamPage() {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-extrabold text-navy dark:text-white">Sales Team Performance</h1>
+      <p className="text-sm text-slate-500">Leaderboard by conversion rate. Category filter applies to assigned leads.</p>
       <CategoryFilter categories={cats} value={slug} onChange={(v) => { setSlug(v); load(v); }} />
       <div className="table-wrap">
         <table className="w-full text-sm">
@@ -42,9 +43,9 @@ export default function SalesTeamPage() {
             <th className="px-4 py-3">Executive</th><th className="px-4 py-3">Assigned</th><th className="px-4 py-3">Contacted</th><th className="px-4 py-3">Interested</th><th className="px-4 py-3">Converted</th><th className="px-4 py-3">Lost</th><th className="px-4 py-3">Rate</th>
           </tr></thead>
           <tbody>
-            {rows.map((r) => (
+            {[...rows].sort((a, b) => b.conversion_rate - a.conversion_rate).map((r, i) => (
               <tr key={r.assigned_to__id} className="border-t">
-                <td className="px-4 py-2 font-semibold">{r.assigned_to__name}<div className="text-xs capitalize text-slate-500">{r.assigned_to__role.replace("_", " ")}</div></td>
+                <td className="px-4 py-2 font-semibold">{i + 1}. {r.assigned_to__name}<div className="text-xs capitalize text-slate-500">{(r.assigned_to__role || "").replace("_", " ")}</div></td>
                 <td className="px-4 py-2">{r.total}</td>
                 <td className="px-4 py-2">{r.contacted}</td>
                 <td className="px-4 py-2">{r.interested}</td>

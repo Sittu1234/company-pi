@@ -36,10 +36,21 @@ export default function LeadDetailPage() {
   const [lost, setLost] = useState("");
   const [timeline, setTimeline] = useState<LeadTimeline>({ activities: [] });
   const [edit, setEdit] = useState(false);
+  const [related, setRelated] = useState<{ id: number; lead_number: string; company_name: string; category_name: string; status: string; source: string }[]>([]);
   const role = getStoredUser()?.role;
 
   function load() {
-    api<Lead>(`/api/erp/leads/${params.id}/`).then(setLead);
+    api<Lead>(`/api/erp/leads/${params.id}/`).then((l) => {
+      setLead(l);
+      api<typeof related>(`/api/erp/leads/${l.id}/related/`)
+        .then(setRelated)
+        .catch(() => {
+          if (!l.mobile) return;
+          api<{ duplicates: typeof related }>(`/api/erp/leads/duplicate_check/?mobile=${encodeURIComponent(l.mobile)}&exclude=${l.id}`)
+            .then((d) => setRelated(d.duplicates || []))
+            .catch(() => {});
+        });
+    });
     api<LeadTimeline>(`/api/erp/leads/${params.id}/timeline/`).then(setTimeline).catch(() => {});
   }
 
@@ -168,6 +179,31 @@ export default function LeadDetailPage() {
           </div>
         ) : null}
       </div>
+
+      {Object.keys(lead.category_data || {}).length > 0 && (
+        <div className="rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900">
+          <h2 className="mb-3 font-extrabold">{lead.category_name} details</h2>
+          <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-3 text-sm">
+            {Object.entries(lead.category_data || {}).map(([k, v]) => (
+              <div key={k}><span className="text-xs uppercase text-slate-500">{k.replace(/_/g, " ")}</span><p className="font-semibold">{v || "—"}</p></div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {related.length > 0 && (
+        <div className="rounded-2xl bg-white p-5 shadow-card dark:bg-slate-900">
+          <h2 className="mb-3 font-extrabold">Other inquiries (same mobile)</h2>
+          <ul className="space-y-2 text-sm">
+            {related.map((r) => (
+              <li key={r.id}>
+                <Link className="font-mono text-electric" href={`/crm/leads/${r.id}`}>{r.lead_number}</Link>
+                {" · "}{r.company_name} · {r.category_name || "—"} · {r.status} · {r.source}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {edit && <LeadForm initial={lead} onSaved={(l) => { setLead(l); setEdit(false); load(); }} />}
 

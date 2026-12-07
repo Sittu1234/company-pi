@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
-import { downloadFile } from "@/lib/api";
+import { downloadFile, api } from "@/lib/api";
+import { BusinessCategory, Campaign } from "@/lib/crm";
 import { LEAD_SOURCES, LEAD_STATUSES } from "@/lib/enterprise";
+import { User } from "@/lib/types";
 
 export default function CrmReportsPage() {
   const [kind, setKind] = useState("all");
@@ -12,6 +14,18 @@ export default function CrmReportsPage() {
   const [source, setSource] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [category, setCategory] = useState("");
+  const [campaign, setCampaign] = useState("");
+  const [employee, setEmployee] = useState("");
+  const [cats, setCats] = useState<BusinessCategory[]>([]);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [team, setTeam] = useState<User[]>([]);
+
+  useEffect(() => {
+    api<BusinessCategory[]>("/api/erp/crm-categories/").then(setCats).catch(() => {});
+    api<{ results: Campaign[] }>("/api/erp/campaigns/?page_size=100").then((d) => setCampaigns(d.results || [])).catch(() => {});
+    api<User[]>("/api/auth/users/sales_team/").then(setTeam).catch(() => {});
+  }, []);
 
   function qs(fmt: string) {
     const p = new URLSearchParams({ kind, format: fmt });
@@ -19,6 +33,9 @@ export default function CrmReportsPage() {
     if (source) p.set("source", source);
     if (from) p.set("date_from", from);
     if (to) p.set("date_to", to);
+    if (category) p.set("category_slug", category);
+    if (campaign) p.set("campaign", campaign);
+    if (employee) p.set("assigned_to", employee);
     return p.toString();
   }
 
@@ -46,6 +63,27 @@ export default function CrmReportsPage() {
           <Select value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">Any</option>
             {LEAD_SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Select>
+        </div>
+        <div>
+          <Label>Category</Label>
+          <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Any</option>
+            {cats.map((c) => <option key={c.id} value={c.slug}>{c.name}</option>)}
+          </Select>
+        </div>
+        <div>
+          <Label>Campaign</Label>
+          <Select value={campaign} onChange={(e) => setCampaign(e.target.value)}>
+            <option value="">Any</option>
+            {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </div>
+        <div>
+          <Label>Employee</Label>
+          <Select value={employee} onChange={(e) => setEmployee(e.target.value)}>
+            <option value="">Any</option>
+            {team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </Select>
         </div>
         <div><Label>From</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>

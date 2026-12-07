@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ export function LeadForm({ initial, onSaved }: Props) {
   const [team, setTeam] = useState<User[]>([]);
   const [fields, setFields] = useState<CrmField[]>([]);
   const [saving, setSaving] = useState(false);
+  const [dups, setDups] = useState<{ id: number; lead_number: string; company_name: string; category_name: string; status: string }[]>([]);
   const [form, setForm] = useState<Record<string, string>>({
     company_name: initial?.company_name || "",
     contact_person: initial?.contact_person || "",
@@ -29,7 +31,7 @@ export function LeadForm({ initial, onSaved }: Props) {
     whatsapp: initial?.whatsapp || "",
     email: initial?.email || "",
     city: initial?.city || "",
-    state: initial?.state || "Uttar Pradesh",
+    state: initial?.state || "",
     pincode: initial?.pincode || "",
     address: initial?.address || "",
     source: initial?.source || "direct",
@@ -58,6 +60,8 @@ export function LeadForm({ initial, onSaved }: Props) {
     () => categories.find((c) => String(c.id) === form.category) || categories.find((c) => c.slug === form.category),
     [categories, form.category]
   );
+  const slug = selected?.slug || "";
+  const isCounselling = slug === "counselling";
 
   useEffect(() => {
     if (!selected) {
@@ -69,6 +73,20 @@ export function LeadForm({ initial, onSaved }: Props) {
 
   function set(key: string, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
+  }
+
+  function checkDuplicates(mobile = form.mobile, email = form.email) {
+    const p = new URLSearchParams();
+    if (mobile && mobile.replace(/\D/g, "").length >= 10) p.set("mobile", mobile);
+    if (email) p.set("email", email);
+    if (initial?.id) p.set("exclude", String(initial.id));
+    if (![...p.keys()].length) {
+      setDups([]);
+      return;
+    }
+    api<{ duplicates: typeof dups }>(`/api/erp/leads/duplicate_check/?${p}`)
+      .then((d) => setDups(d.duplicates || []))
+      .catch(() => setDups([]));
   }
 
   async function submit(e: FormEvent) {
@@ -144,25 +162,42 @@ export function LeadForm({ initial, onSaved }: Props) {
             ))}
           </Select>
         </div>
-        <div><Label>Company / Customer Name *</Label><Input value={form.company_name} onChange={(e) => set("company_name", e.target.value)} required /></div>
-        <div><Label>Contact Person *</Label><Input value={form.contact_person} onChange={(e) => set("contact_person", e.target.value)} required /></div>
-        <div><Label>Mobile *</Label><Input value={form.mobile} onChange={(e) => set("mobile", e.target.value)} required /></div>
+        {dups.length > 0 && (
+          <div className="md:col-span-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">Possible duplicate — same mobile/email already exists. Same customer can still have another category inquiry.</p>
+            <ul className="mt-2 space-y-1">
+              {dups.map((d) => (
+                <li key={d.id}>
+                  <Link className="underline" href={`/crm/leads/${d.id}`}>{d.lead_number}</Link>
+                  {" · "}{d.company_name} · {d.category_name || "No category"} · {d.status}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div><Label>{isCounselling ? "Student / Customer Name *" : "Company / Customer Name *"}</Label><Input value={form.company_name} onChange={(e) => set("company_name", e.target.value)} required /></div>
+        <div><Label>{isCounselling ? "Parent / Guardian *" : "Contact Person *"}</Label><Input value={form.contact_person} onChange={(e) => set("contact_person", e.target.value)} required /></div>
+        <div>
+          <Label>Mobile *</Label>
+          <Input value={form.mobile} onChange={(e) => set("mobile", e.target.value)} onBlur={() => checkDuplicates()} required />
+        </div>
         <div><Label>Alternate Mobile</Label><Input value={form.alternate_mobile} onChange={(e) => set("alternate_mobile", e.target.value)} /></div>
         <div><Label>WhatsApp</Label><Input value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} /></div>
-        <div><Label>Email</Label><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} /></div>
+        <div><Label>Email</Label><Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} onBlur={() => checkDuplicates()} /></div>
         <div><Label>City</Label><Input value={form.city} onChange={(e) => set("city", e.target.value)} /></div>
         <div>
           <Label>State</Label>
           <Select value={form.state} onChange={(e) => set("state", e.target.value)}>
+            <option value="">Select state</option>
             {INDIAN_STATES.map((s) => <option key={s}>{s}</option>)}
           </Select>
         </div>
         <div><Label>Pincode</Label><Input value={form.pincode} onChange={(e) => set("pincode", e.target.value)} /></div>
         <div className="md:col-span-3"><Label>Complete Address</Label><Textarea value={form.address} onChange={(e) => set("address", e.target.value)} /></div>
-        <div><Label>Lead Type</Label><Input value={form.lead_type} onChange={(e) => set("lead_type", e.target.value)} /></div>
-        <div><Label>Product Interest</Label><Input value={form.product_interest} onChange={(e) => set("product_interest", e.target.value)} /></div>
-        <div><Label>Quantity Required</Label><Input value={form.quantity_required} onChange={(e) => set("quantity_required", e.target.value)} /></div>
-        <div><Label>Expected Budget</Label><Input value={form.expected_budget} onChange={(e) => set("expected_budget", e.target.value)} /></div>
+        <div><Label>Lead Type</Label><Input value={form.lead_type} onChange={(e) => set("lead_type", e.target.value)} placeholder={slug === "scooter" ? "Dealer / Retail" : ""} /></div>
+        <div><Label>{isCounselling ? "Course" : slug === "battery" ? "Battery type / application" : slug === "cell" ? "Cell type / brand" : slug === "scooter" ? "Interested model" : "Product Interest"}</Label><Input value={form.product_interest} onChange={(e) => set("product_interest", e.target.value)} /></div>
+        {!isCounselling && <div><Label>Quantity Required</Label><Input value={form.quantity_required} onChange={(e) => set("quantity_required", e.target.value)} /></div>}
+        <div><Label>{isCounselling ? "Admission session / budget" : "Expected Budget"}</Label><Input value={form.expected_budget} onChange={(e) => set("expected_budget", e.target.value)} /></div>
         <div>
           <Label>Priority</Label>
           <Select value={form.heat} onChange={(e) => set("heat", e.target.value)}>

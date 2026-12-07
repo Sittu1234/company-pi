@@ -78,6 +78,7 @@ export type CrmDashboard = {
   interested: number;
   hot: number;
   followups_due: number;
+  followups_overdue?: number;
   converted: number;
   lost: number;
   today: number;
