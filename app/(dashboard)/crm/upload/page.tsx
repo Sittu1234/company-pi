@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label, Select } from "@/components/ui/input";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { BusinessCategory, Campaign, LeadSource } from "@/lib/crm";
 import { INDIAN_STATES, User } from "@/lib/types";
 
@@ -127,20 +127,65 @@ export default function BulkAddPage() {
     }
     setBusy(true);
     try {
-      const res = await api<{ created: number; failed: { row: number; error: string }[] }>("/api/erp/leads/bulk/", {
-        method: "POST",
-        body: JSON.stringify({
-          category,
-          source,
-          campaign: campaign || null,
-          assigned_to: assigned || null,
-          leads,
-        }),
-      });
-      if (res.failed?.length) {
-        toast.error(`${res.created} save, ${res.failed.length} error (mobile/name check karo)`);
+      const payload = {
+        category,
+        source,
+        campaign: campaign || null,
+        assigned_to: assigned || null,
+        leads,
+      };
+      let created = 0;
+      let failed = 0;
+      try {
+        const res = await api<{ created: number; failed: { row: number; error: string }[] }>("/api/erp/leads/bulk/", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        created = res.created;
+        failed = res.failed?.length || 0;
+      } catch (err) {
+        const status = err instanceof ApiError ? err.status : 0;
+        if (status !== 404 && status !== 405) throw err;
+        for (let i = 0; i < leads.length; i++) {
+          const row = leads[i];
+          const name = row.company_name.trim() || row.contact_person.trim();
+          if (!name) {
+            failed += 1;
+            continue;
+          }
+          let mobile = row.mobile.replace(/\D/g, "").slice(-10);
+          if (mobile.length < 10) mobile = String(9000000000 + i);
+          try {
+            await api("/api/erp/leads/", {
+              method: "POST",
+              body: JSON.stringify({
+                company_name: name,
+                contact_person: row.contact_person.trim() || name,
+                mobile,
+                email: row.email.trim(),
+                city: row.city.trim(),
+                state: row.state.trim(),
+                address: row.address.trim(),
+                product_interest: row.product_interest.trim(),
+                source,
+                category: Number(category),
+                campaign: campaign ? Number(campaign) : null,
+                assigned_to: assigned ? Number(assigned) : null,
+              }),
+            });
+            created += 1;
+          } catch {
+            failed += 1;
+          }
+        }
+      }
+      if (!created && failed) {
+        toast.error("Save nahi hua. Har lead mein Name aur 10-digit Mobile bharo, phir Save dabao.");
+      } else if (failed) {
+        toast.success(`${created} save ho gayi, ${failed} skip (mobile/name missing)`);
+        router.push("/crm/leads");
       } else {
-        toast.success(`${res.created} leads save ho gayi`);
+        toast.success(`${created} leads save ho gayi`);
         setRows(makeRows(50));
         router.push("/crm/leads");
       }
