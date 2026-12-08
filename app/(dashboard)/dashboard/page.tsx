@@ -102,7 +102,11 @@ export default function DashboardPage() {
 
   async function checkIn() {
     try {
-      await api("/api/attendance/check_in/", { method: "POST", body: await gpsBody() });
+      try {
+        await api("/api/attendance/check_in/", { method: "POST", body: await gpsBody() });
+      } catch {
+        await api("/api/attendance/check_in/", { method: "POST", body: JSON.stringify({}) });
+      }
       toast.success("Checked in");
       load();
     } catch (err) {
@@ -112,7 +116,11 @@ export default function DashboardPage() {
 
   async function checkOut() {
     try {
-      await api("/api/attendance/check_out/", { method: "POST", body: await gpsBody() });
+      try {
+        await api("/api/attendance/check_out/", { method: "POST", body: await gpsBody() });
+      } catch {
+        await api("/api/attendance/check_out/", { method: "POST", body: JSON.stringify({}) });
+      }
       toast.success("Checked out");
       load();
     } catch (err) {

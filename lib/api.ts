@@ -84,9 +84,11 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
           ? "Attendance GPS tables are missing. Run migrate attendance on the backend."
           : res.status === 502 || res.status === 503
             ? "Backend is restarting. Wait a few seconds and try again."
-            : res.ok
-              ? "Unexpected response from server."
-              : "Server error. Please try again.";
+            : res.status === 404
+              ? "This attendance API is not on the live server yet."
+              : res.ok
+                ? "Unexpected response from server."
+                : `Server ${res.status}. Check-in ke liye pehle wala API try ho raha hai.`;
       throw new ApiError(hint, res.status, text);
     }
   }
