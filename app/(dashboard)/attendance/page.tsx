@@ -8,7 +8,7 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/card";
 import { GpsMap } from "@/components/attendance/gps-map";
 import { api, downloadFile } from "@/lib/api";
-import { captureGps, formatMinutes, kolkataDate, loadLocalAttendanceRules, readPunch, saveLocalAttendanceRules, writePunch } from "@/lib/attendance";
+import { captureGps, formatMinutes, kolkataDate, loadLocalAttendanceRules, processFromTimes, readPunch, saveLocalAttendanceRules, writePunch } from "@/lib/attendance";
 import { canConfigureAttendance, canReviewAttendance, getStoredUser } from "@/lib/auth";
 import { formatDate, formatDateTime, formatTime, todayISO } from "@/lib/utils";
 
@@ -267,11 +267,51 @@ export default function AttendancePage() {
       .catch(() => setRoster(null));
   }
 
-  function loadHistory() {
-    const q = isReviewer ? `?from=${date}` : "";
-    api<typeof history>(`/api/attendance/history/${q}`)
-      .then(setHistory)
-      .catch(() => setHistory({ rows: [], events: [] }));
+  async function loadHistory() {
+    const from = (() => {
+      const d = new Date();
+      d.setDate(d.getDate() - 90);
+      return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+    })();
+    const local = readPunch();
+    const localRow =
+      local?.checkIn
+        ? [
+            {
+              id: -1,
+              date: local.date,
+              check_in: local.checkIn,
+              check_out: local.checkOut || null,
+              midday_at: null,
+              status: local.checkOut ? "present" : "present",
+              working_minutes: 0,
+              process: processFromTimes(local.checkIn, local.checkOut, "present"),
+            },
+          ]
+        : [];
+    try {
+      const d = await api<{ rows?: NonNullable<typeof history>["rows"]; events?: EventRow[] }>(`/api/attendance/history/?from=${from}`);
+      const rows = (d.rows || []).map((r) => ({
+        ...r,
+        process: r.process || processFromTimes(r.check_in, r.check_out, r.status),
+      }));
+      const merged = localRow.filter((l) => !rows.some((r) => r.date === l.date)).concat(rows);
+      setHistory({ rows: merged, events: d.events || [] });
+      return;
+    } catch {
+      /* list fallback */
+    }
+    try {
+      const d = await api<{ results?: NonNullable<typeof history>["rows"] }>(`/api/attendance/?page_size=60`);
+      const rows = (d.results || []).map((r) => ({
+        ...r,
+        process: r.process || processFromTimes(r.check_in, r.check_out, r.status),
+      }));
+      const merged = localRow.filter((l) => !rows.some((r) => r.date === l.date)).concat(rows);
+      setHistory({ rows: merged, events: [] });
+    } catch {
+      setHistory({ rows: localRow, events: [] });
+    }
   }
 
   function loadCorrections() {
@@ -788,9 +828,9 @@ export default function AttendancePage() {
                   <td className="px-4 py-2">{formatTime(r.check_in)}</td>
                   <td className="px-4 py-2">{formatTime(r.midday_at)}</td>
                   <td className="px-4 py-2">{formatTime(r.check_out)}</td>
-                  <td className="px-4 py-2">{r.process?.working_label || formatMinutes(r.working_minutes)}</td>
+                  <td className="px-4 py-2">{r.process?.working_label || processFromTimes(r.check_in, r.check_out, r.status).working_label}</td>
                   <td className="px-4 py-2">
-                    <ProcessBadges process={r.process} />
+                    <ProcessBadges process={r.process || processFromTimes(r.check_in, r.check_out, r.status)} />
                   </td>
                   <td className="px-4 py-2">
                     <Badge tone={statusTone[r.status] || "slate"}>{r.status.replace("_", " ")}</Badge>

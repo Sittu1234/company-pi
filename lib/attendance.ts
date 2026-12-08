@@ -36,6 +36,36 @@ export function writePunch(p: PunchSession, verify = false) {
   if (verify) window.dispatchEvent(new CustomEvent("spars-punch-verify", { detail: p }));
 }
 
+export function processFromTimes(
+  checkIn?: string | null,
+  checkOut?: string | null,
+  status?: string | null,
+  halfDayHours = 4
+) {
+  const st = (status || "").toLowerCase();
+  if (st === "leave" || st === "absent" || st === "holiday" || st === "weekly_off") {
+    return { day_type: st, label: st.replace("_", " "), working_label: "—", flags: [] as { code: string; label: string }[] };
+  }
+  const flags: { code: string; label: string }[] = [];
+  const toMin = (t?: string | null) => {
+    if (!t) return null;
+    const [h, m] = String(t).split(":").map(Number);
+    return h * 60 + (m || 0);
+  };
+  const inM = toMin(checkIn);
+  const outM = toMin(checkOut);
+  if (inM != null && inM > 9 * 60 + 15) flags.push({ code: "late", label: `Late ${inM - (9 * 60 + 15)} min` });
+  if (inM == null) return { day_type: "unmarked", label: "Not marked", working_label: "—", flags };
+  if (outM == null) return { day_type: "in_progress", label: "In progress", working_label: "—", flags };
+  let mins = outM - inM;
+  if (mins < 0) mins += 24 * 60;
+  if (outM < 17 * 60 - 15) flags.push({ code: "early_checkout", label: "Early checkout" });
+  const hours = mins / 60;
+  const working_label = `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m`;
+  if (hours < halfDayHours) return { day_type: "half_day", label: flags.some((f) => f.code === "late") ? "Half day · Late" : "Half day", working_label, flags };
+  return { day_type: "full_day", label: flags.some((f) => f.code === "late") ? "Full day · Late" : "Full day", working_label, flags };
+}
+
 export function elapsedLabel(checkIn: string, checkOut?: string) {
   const [h, m, s] = checkIn.split(":").map(Number);
   const start = new Date();
