@@ -8,7 +8,7 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/card";
 import { GpsMap } from "@/components/attendance/gps-map";
 import { api, downloadFile } from "@/lib/api";
-import { captureGps, formatMinutes, kolkataDate, loadLocalAttendanceRules, processFromTimes, readPunch, saveLocalAttendanceRules, writePunch } from "@/lib/attendance";
+import { captureGps, formatMinutes, kolkataDate, loadLocalAttendanceRules, processFromTimes, readPunch, saveLocalAttendanceRules, writePunch, type DayProcess } from "@/lib/attendance";
 import { canConfigureAttendance, canReviewAttendance, getStoredUser } from "@/lib/auth";
 import { formatDate, formatDateTime, formatTime, todayISO } from "@/lib/utils";
 
@@ -79,19 +79,29 @@ type Office = {
   is_active: boolean;
 };
 
-type ProcessInfo = {
-  day_type: string;
-  label: string;
-  status: string;
-  check_in: string | null;
-  midday: string | null;
-  check_out: string | null;
-  working_minutes: number;
-  working_label: string;
-  late_minutes: number;
-  early_checkout_minutes: number;
-  flags: { code: string; label: string }[];
+type ProcessInfo = DayProcess & {
+  status?: string;
+  check_in?: string | null;
+  midday?: string | null;
+  check_out?: string | null;
+  working_minutes?: number;
+  late_minutes?: number;
+  early_checkout_minutes?: number;
   scheduled?: { office_start: string; midday: string; office_close: string; grace_minutes: number; half_day_hours: number };
+};
+
+type HistoryRow = {
+  id: number;
+  date: string;
+  check_in: string | null;
+  check_out: string | null;
+  midday_at?: string | null;
+  status: string;
+  working_minutes?: number;
+  is_late?: boolean;
+  late_minutes?: number;
+  early_checkout_minutes?: number;
+  process?: ProcessInfo;
 };
 
 type RosterRow = {
@@ -156,7 +166,7 @@ function ProcessBadges({ process }: { process?: ProcessInfo | null }) {
   if (!process) return null;
   return (
     <div className="flex flex-wrap gap-1">
-      <Badge tone={statusTone[process.day_type] || statusTone[process.status] || "slate"}>{process.label}</Badge>
+      <Badge tone={statusTone[process.day_type] || (process.status ? statusTone[process.status] : undefined) || "slate"}>{process.label}</Badge>
       {process.flags.map((f) => (
         <Badge key={f.code} tone={f.code === "late" || f.code === "early_checkout" ? "amber" : "slate"}>
           {f.label}
@@ -199,19 +209,7 @@ export default function AttendancePage() {
   const [filters, setFilters] = useState({ employee: "", role: "", status: "", office: "" });
   const [detail, setDetail] = useState<EventRow | null>(null);
   const [history, setHistory] = useState<{
-    rows: {
-      id: number;
-      date: string;
-      check_in: string | null;
-      check_out: string | null;
-      midday_at?: string | null;
-      status: string;
-      working_minutes?: number;
-      is_late?: boolean;
-      late_minutes?: number;
-      early_checkout_minutes?: number;
-      process?: ProcessInfo;
-    }[];
+    rows: HistoryRow[];
     events: EventRow[];
   } | null>(null);
   const [corrections, setCorrections] = useState<Correction[]>([]);
@@ -274,7 +272,7 @@ export default function AttendancePage() {
       return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     })();
     const local = readPunch();
-    const localRow =
+    const localRow: HistoryRow[] =
       local?.checkIn
         ? [
             {
@@ -283,15 +281,15 @@ export default function AttendancePage() {
               check_in: local.checkIn,
               check_out: local.checkOut || null,
               midday_at: null,
-              status: local.checkOut ? "present" : "present",
+              status: "present",
               working_minutes: 0,
               process: processFromTimes(local.checkIn, local.checkOut, "present"),
             },
           ]
         : [];
     try {
-      const d = await api<{ rows?: NonNullable<typeof history>["rows"]; events?: EventRow[] }>(`/api/attendance/history/?from=${from}`);
-      const rows = (d.rows || []).map((r) => ({
+      const d = await api<{ rows?: HistoryRow[]; events?: EventRow[] }>(`/api/attendance/history/?from=${from}`);
+      const rows: HistoryRow[] = (d.rows || []).map((r) => ({
         ...r,
         process: r.process || processFromTimes(r.check_in, r.check_out, r.status),
       }));
@@ -302,8 +300,8 @@ export default function AttendancePage() {
       /* list fallback */
     }
     try {
-      const d = await api<{ results?: NonNullable<typeof history>["rows"] }>(`/api/attendance/?page_size=60`);
-      const rows = (d.results || []).map((r) => ({
+      const d = await api<{ results?: HistoryRow[] }>(`/api/attendance/?page_size=60`);
+      const rows: HistoryRow[] = (d.results || []).map((r) => ({
         ...r,
         process: r.process || processFromTimes(r.check_in, r.check_out, r.status),
       }));
@@ -359,25 +357,19 @@ export default function AttendancePage() {
         /* GPS optional until office pin is saved */
       }
 
-      const endpoints =
+      const path =
         eventType === "check_out"
-          ? ["/api/attendance/check_out/", "/api/attendance/mark_event/"]
+          ? "/api/attendance/check_out/"
           : eventType === "midday"
-            ? ["/api/attendance/midday/", "/api/attendance/mark_event/"]
-            : ["/api/attendance/check_in/", "/api/attendance/mark_event/"];
+            ? "/api/attendance/midday/"
+            : "/api/attendance/check_in/";
 
       let ok = false;
-      for (const path of endpoints) {
-        for (const body of [JSON.stringify(gps), JSON.stringify({})]) {
-          try {
-            await api(path, { method: "POST", body });
-            ok = true;
-            break;
-          } catch {
-            /* try next */
-          }
-        }
-        if (ok) break;
+      try {
+        await api(path, { method: "POST", body: JSON.stringify(gps) });
+        ok = true;
+      } catch {
+        ok = false;
       }
 
       const clock = new Date().toLocaleTimeString("en-GB", { hour12: false, timeZone: "Asia/Kolkata" }).slice(0, 8);

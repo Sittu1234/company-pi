@@ -36,12 +36,19 @@ export function writePunch(p: PunchSession, verify = false) {
   if (verify) window.dispatchEvent(new CustomEvent("spars-punch-verify", { detail: p }));
 }
 
+export type DayProcess = {
+  day_type: string;
+  label: string;
+  working_label: string;
+  flags: { code: string; label: string }[];
+};
+
 export function processFromTimes(
   checkIn?: string | null,
   checkOut?: string | null,
   status?: string | null,
   halfDayHours = 4
-) {
+): DayProcess {
   const st = (status || "").toLowerCase();
   if (st === "leave" || st === "absent" || st === "holiday" || st === "weekly_off") {
     return { day_type: st, label: st.replace("_", " "), working_label: "—", flags: [] as { code: string; label: string }[] };

@@ -124,11 +124,7 @@ export default function DashboardPage() {
       const body = g
         ? JSON.stringify({ latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy })
         : JSON.stringify({});
-      try {
-        await api("/api/attendance/check_in/", { method: "POST", body });
-      } catch {
-        await api("/api/attendance/check_in/", { method: "POST", body: JSON.stringify({}) });
-      }
+      await api("/api/attendance/check_in/", { method: "POST", body });
     } catch {
       /* local session still records login time */
     }
@@ -154,11 +150,7 @@ export default function DashboardPage() {
       const body = g
         ? JSON.stringify({ latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy })
         : JSON.stringify({});
-      try {
-        await api("/api/attendance/check_out/", { method: "POST", body });
-      } catch {
-        await api("/api/attendance/check_out/", { method: "POST", body: JSON.stringify({}) });
-      }
+      await api("/api/attendance/check_out/", { method: "POST", body });
     } catch {
       /* still close local timer */
     }
