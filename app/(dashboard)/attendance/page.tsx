@@ -8,7 +8,7 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/card";
 import { GpsMap } from "@/components/attendance/gps-map";
 import { api, downloadFile } from "@/lib/api";
-import { captureGps, formatMinutes, loadLocalAttendanceRules, saveLocalAttendanceRules } from "@/lib/attendance";
+import { captureGps, formatMinutes, kolkataDate, loadLocalAttendanceRules, readPunch, saveLocalAttendanceRules, writePunch } from "@/lib/attendance";
 import { canConfigureAttendance, canReviewAttendance, getStoredUser } from "@/lib/auth";
 import { formatDate, formatDateTime, formatTime, todayISO } from "@/lib/utils";
 
@@ -341,6 +341,20 @@ export default function AttendancePage() {
       }
 
       const clock = new Date().toLocaleTimeString("en-GB", { hour12: false, timeZone: "Asia/Kolkata" }).slice(0, 8);
+      if (eventType === "check_in" || eventType === "check_out") {
+        const prev = readPunch();
+        writePunch(
+          {
+            date: kolkataDate(),
+            checkIn: eventType === "check_in" ? clock : prev?.checkIn || clock,
+            checkOut: eventType === "check_out" ? clock : prev?.checkOut,
+            lat: typeof gps.latitude === "number" ? gps.latitude : prev?.lat,
+            lng: typeof gps.longitude === "number" ? gps.longitude : prev?.lng,
+            accuracy: typeof gps.accuracy === "number" ? gps.accuracy : prev?.accuracy,
+          },
+          true
+        );
+      }
       if (!ok) {
         setTodayPayload((prev) => ({
           attendance: {

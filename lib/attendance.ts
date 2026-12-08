@@ -1,3 +1,60 @@
+export type PunchSession = {
+  date: string;
+  checkIn: string;
+  checkOut?: string;
+  lat?: number;
+  lng?: number;
+  accuracy?: number;
+};
+
+const PUNCH_KEY = "spars_punch_today";
+
+export function kolkataDate() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+export function kolkataClock() {
+  return new Date().toLocaleTimeString("en-GB", { hour12: false, timeZone: "Asia/Kolkata" }).slice(0, 8);
+}
+
+export function readPunch(): PunchSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(PUNCH_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as PunchSession;
+    if (p.date !== kolkataDate()) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
+
+export function writePunch(p: PunchSession, verify = false) {
+  localStorage.setItem(PUNCH_KEY, JSON.stringify(p));
+  window.dispatchEvent(new Event("spars-punch"));
+  if (verify) window.dispatchEvent(new CustomEvent("spars-punch-verify", { detail: p }));
+}
+
+export function elapsedLabel(checkIn: string, checkOut?: string) {
+  const [h, m, s] = checkIn.split(":").map(Number);
+  const start = new Date();
+  start.setHours(h || 0, m || 0, s || 0, 0);
+  const end = checkOut
+    ? (() => {
+        const d = new Date();
+        const [oh, om, os] = checkOut.split(":").map(Number);
+        d.setHours(oh || 0, om || 0, os || 0, 0);
+        return d;
+      })()
+    : new Date();
+  let sec = Math.max(0, Math.floor((end.getTime() - start.getTime()) / 1000));
+  const hh = Math.floor(sec / 3600);
+  const mm = Math.floor((sec % 3600) / 60);
+  const ss = sec % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+}
+
 export type GpsFix = {
   latitude: number;
   longitude: number;

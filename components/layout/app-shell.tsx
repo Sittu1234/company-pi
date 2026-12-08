@@ -45,6 +45,8 @@ import { cn } from "@/lib/utils";
 import type { User } from "@/lib/types";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Breadcrumbs } from "@/components/ui/page";
+import { HeaderPunch } from "@/components/attendance/header-punch";
+import { AttendanceVerifyModal } from "@/components/attendance/verify-modal";
 
 type NavItem = {
   href: string;
@@ -361,6 +363,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             />
           </form>
           <div className="ml-auto flex items-center gap-2">
+            <HeaderPunch />
             <Link href="/notifications" className="relative rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800">
               <Bell size={15} />
               {unread > 0 && (
@@ -378,6 +381,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         <main className="mx-auto max-w-[1400px] p-4 md:p-6">{children}</main>
       </div>
+      <AttendanceVerifyModal />
     </div>
   );
 }

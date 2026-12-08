@@ -22,7 +22,7 @@ import {
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { captureGps } from "@/lib/attendance";
+import { captureGps, elapsedLabel, kolkataClock, kolkataDate, readPunch, writePunch, type PunchSession } from "@/lib/attendance";
 import { formatINR, formatDateTime, formatTime } from "@/lib/utils";
 import { canManageCompany, canWriteInvoices, getStoredUser, isAccountant, isSales } from "@/lib/auth";
 import { toast } from "sonner";
@@ -72,6 +72,8 @@ const statusTone: Record<string, "slate" | "blue" | "green" | "amber" | "rose"> 
 
 export default function DashboardPage() {
   const [data, setData] = useState<Dash | null>(null);
+  const [punch, setPunch] = useState<PunchSession | null>(null);
+  const [worked, setWorked] = useState("00:00:00");
   const user = getStoredUser();
   const role = user?.role;
   const salesUser = isSales(role);
@@ -84,48 +86,86 @@ export default function DashboardPage() {
 
   useEffect(() => {
     load();
+    const p = readPunch();
+    setPunch(p);
+    const onPunch = () => setPunch(readPunch());
+    window.addEventListener("spars-punch", onPunch);
+    return () => window.removeEventListener("spars-punch", onPunch);
   }, []);
 
-  async function gpsBody() {
+  useEffect(() => {
+    if (!punch?.checkIn) return;
+    const run = () => setWorked(elapsedLabel(punch.checkIn, punch.checkOut));
+    run();
+    if (punch.checkOut) return;
+    const id = setInterval(run, 1000);
+    return () => clearInterval(id);
+  }, [punch]);
+
+  async function gpsFix() {
     try {
-      const g = await captureGps();
-      return JSON.stringify({
-        latitude: g.latitude,
-        longitude: g.longitude,
-        accuracy: g.accuracy,
-        client_timestamp: new Date(g.timestamp).toISOString(),
-      });
+      return await captureGps();
     } catch {
-      return JSON.stringify({});
+      return null;
     }
   }
 
   async function checkIn() {
+    const g = await gpsFix();
+    const clock = kolkataClock();
+    const session: PunchSession = {
+      date: kolkataDate(),
+      checkIn: clock,
+      lat: g?.latitude,
+      lng: g?.longitude,
+      accuracy: g?.accuracy,
+    };
     try {
+      const body = g
+        ? JSON.stringify({ latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy })
+        : JSON.stringify({});
       try {
-        await api("/api/attendance/check_in/", { method: "POST", body: await gpsBody() });
+        await api("/api/attendance/check_in/", { method: "POST", body });
       } catch {
         await api("/api/attendance/check_in/", { method: "POST", body: JSON.stringify({}) });
       }
-      toast.success("Checked in");
-      load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Check-in failed");
+    } catch {
+      /* local session still records login time */
     }
+    writePunch(session, true);
+    setPunch(session);
+    toast.success("Checked in");
+    load();
   }
 
   async function checkOut() {
+    const g = await gpsFix();
+    const clock = kolkataClock();
+    const prev = readPunch();
+    const session: PunchSession = {
+      date: kolkataDate(),
+      checkIn: prev?.checkIn || clock,
+      checkOut: clock,
+      lat: g?.latitude ?? prev?.lat,
+      lng: g?.longitude ?? prev?.lng,
+      accuracy: g?.accuracy ?? prev?.accuracy,
+    };
     try {
+      const body = g
+        ? JSON.stringify({ latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy })
+        : JSON.stringify({});
       try {
-        await api("/api/attendance/check_out/", { method: "POST", body: await gpsBody() });
+        await api("/api/attendance/check_out/", { method: "POST", body });
       } catch {
         await api("/api/attendance/check_out/", { method: "POST", body: JSON.stringify({}) });
       }
-      toast.success("Checked out");
-      load();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Check-out failed");
+    } catch {
+      /* still close local timer */
     }
+    writePunch(session, true);
+    setPunch(session);
+    toast.success("Checked out");
+    load();
   }
 
   const att = data?.my_attendance;
@@ -185,26 +225,40 @@ export default function DashboardPage() {
         })}
       </div>
 
-      {(salesUser || accountsUser) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-card">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Today&apos;s attendance</p>
-            <p className="mt-1 font-semibold text-navy">
-              {(att?.status || "unmarked").replace("_", " ")}
-              {att?.check_in ? ` · In ${formatTime(att.check_in)}` : " · Not checked in"}
-              {att?.check_out ? ` · Out ${formatTime(att.check_out)}` : ""}
-            </p>
+      {(salesUser || accountsUser || isAdmin) && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Today&apos;s attendance</p>
+              <p className="mt-1 text-lg font-extrabold text-navy">
+                {punch?.checkOut ? "Checked out" : punch?.checkIn ? "Logged in" : "Not checked in"}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="success" onClick={checkIn} disabled={Boolean(punch?.checkIn || att?.check_in)}>
+                Check in
+              </Button>
+              <Button variant="navy" onClick={checkOut} disabled={!(punch?.checkIn || att?.check_in) || Boolean(punch?.checkOut || att?.check_out)}>
+                Check out
+              </Button>
+              <Link href="/attendance">
+                <Button variant="outline">Attendance</Button>
+              </Link>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <Button variant="success" onClick={checkIn} disabled={Boolean(att?.check_in)}>
-              Check in
-            </Button>
-            <Button variant="navy" onClick={checkOut} disabled={!att?.check_in || Boolean(att?.check_out)}>
-              Check out
-            </Button>
-            <Link href="/attendance">
-              <Button variant="outline">Attendance</Button>
-            </Link>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl bg-slate-50 px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase text-slate-500">Login time</p>
+              <p className="mt-1 font-mono text-xl font-bold text-navy">{formatTime(punch?.checkIn || att?.check_in)}</p>
+            </div>
+            <div className="rounded-xl bg-emerald-50 px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase text-emerald-700">Working time</p>
+              <p className="mt-1 font-mono text-xl font-bold text-emerald-800">{punch?.checkIn ? worked : "00:00:00"}</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase text-slate-500">Logout time</p>
+              <p className="mt-1 font-mono text-xl font-bold text-navy">{formatTime(punch?.checkOut || att?.check_out)}</p>
+            </div>
           </div>
         </div>
       )}
