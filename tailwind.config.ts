@@ -22,12 +22,16 @@ const config: Config = {
           600: "#2563EB",
           700: "#1D4ED8",
         },
-        canvas: "#F5F7FA",
+        canvas: "#E8F1FB",
         ink: "#172B4D",
         muted: "#64748B",
       },
       boxShadow: {
-        card: "0 1px 2px rgba(23, 59, 101, 0.06), 0 1px 3px rgba(23, 59, 101, 0.04)",
+        card: "0 8px 30px rgba(37, 99, 235, 0.06), 0 1px 3px rgba(23, 59, 101, 0.04)",
+        soft: "0 20px 50px rgba(23, 59, 101, 0.12)",
+      },
+      borderRadius: {
+        "4xl": "2rem",
       },
       fontFamily: {
         sans: ["var(--font-plus-jakarta)", "system-ui", "sans-serif"],

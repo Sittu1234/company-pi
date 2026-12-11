@@ -1,21 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { MoreHorizontal, RefreshCw } from "lucide-react";
-import { Badge } from "@/components/ui/card";
+import { Calendar, IndianRupee, LayoutGrid, ListFilter, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
-import { Breadcrumbs, PageHeader, StatCard } from "@/components/ui/page";
+import { PageHeader, StatCard } from "@/components/ui/page";
 import { api, downloadFile } from "@/lib/api";
-import { BusinessCategory, canAssignLeads, heatTone } from "@/lib/crm";
+import { BusinessCategory, canAssignLeads } from "@/lib/crm";
 import { getStoredUser } from "@/lib/auth";
 import { LEAD_HEATS, LEAD_STATUSES, type Lead } from "@/lib/enterprise";
 import { Paginated, User } from "@/lib/types";
 import { formatDate } from "@/lib/utils";
 
-const COL_W = 288;
+const COL_W = 300;
+
+const COL_THEME: Record<string, { col: string; head: string; badge: string; ring: string }> = {
+  new: { col: "border-sky-300 bg-sky-50/90", head: "text-sky-800", badge: "bg-sky-500 text-white", ring: "ring-sky-300" },
+  contacted: { col: "border-violet-300 bg-violet-50/90", head: "text-violet-800", badge: "bg-violet-500 text-white", ring: "ring-violet-300" },
+  interested: { col: "border-cyan-300 bg-cyan-50/90", head: "text-cyan-800", badge: "bg-cyan-500 text-white", ring: "ring-cyan-300" },
+  follow_up: { col: "border-fuchsia-300 bg-fuchsia-50/90", head: "text-fuchsia-800", badge: "bg-fuchsia-500 text-white", ring: "ring-fuchsia-300" },
+  negotiation: { col: "border-orange-300 bg-orange-50/90", head: "text-orange-800", badge: "bg-orange-500 text-white", ring: "ring-orange-300" },
+  won: { col: "border-emerald-300 bg-emerald-50/90", head: "text-emerald-800", badge: "bg-emerald-500 text-white", ring: "ring-emerald-300" },
+  lost: { col: "border-rose-300 bg-rose-50/90", head: "text-rose-800", badge: "bg-rose-500 text-white", ring: "ring-rose-300" },
+};
+
+function initials(name?: string) {
+  const parts = String(name || "?").trim().split(/\s+/);
+  return ((parts[0]?.[0] || "?") + (parts[1]?.[0] || "")).toUpperCase();
+}
+
+function trackLabel(lead: Lead, late: boolean) {
+  if (late || lead.heat === "hot") return { text: "At Risk", cls: "bg-rose-50 text-rose-600" };
+  if (lead.heat === "warm" || lead.status === "follow_up" || lead.status === "negotiation") {
+    return { text: "Need Attention", cls: "bg-amber-50 text-amber-600" };
+  }
+  return { text: "On Track", cls: "bg-emerald-50 text-emerald-600" };
+}
 
 export default function PipelinePage() {
   const user = getStoredUser();
@@ -192,16 +214,9 @@ export default function PipelinePage() {
 
   return (
     <div className="space-y-4 overflow-x-hidden">
-      <Breadcrumbs
-        items={[
-          { href: "/dashboard", label: "Home" },
-          { href: "/crm", label: "CRM" },
-          { label: "Sales Pipeline" },
-        ]}
-      />
       <PageHeader
-        title="Sales Pipeline"
-        description="Track and manage leads across every stage."
+        title="Pipeline"
+        description="Colour-coded stages · drag a card to move the lead."
         actions={
           <>
             <Button type="button" variant="outline" onClick={() => load()} disabled={loading}>
@@ -210,14 +225,20 @@ export default function PipelinePage() {
             <Button type="button" variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${exportQs()}`, "pipeline-leads.xlsx")}>
               Export
             </Button>
+            <Link href="/crm/leads/new">
+              <Button><Plus size={14} /> New Deal</Button>
+            </Link>
           </>
         }
       />
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-navy shadow-sm">
+          <LayoutGrid size={13} /> Board
+        </span>
         {canSeeTeam && (
           <Button type="button" size="sm" variant={scope === "all" ? "default" : "outline"} onClick={() => setScope("all")}>
-            All pipeline
+            All pipelines
           </Button>
         )}
         <Button
@@ -228,6 +249,9 @@ export default function PipelinePage() {
         >
           My pipeline
         </Button>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-slate-500 shadow-sm">
+          <ListFilter size={13} /> Filter
+        </span>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -237,7 +261,7 @@ export default function PipelinePage() {
         <StatCard label="Conversion Rate" value={`${rate}%`} />
       </div>
 
-      <div className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-card dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-wrap items-end gap-2 rounded-3xl border border-white/80 bg-white/80 p-3 shadow-card">
         <div className="min-w-[160px] flex-1">
           <Label>Search</Label>
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, mobile or Lead ID" onKeyDown={(e) => e.key === "Enter" && load()} />
@@ -283,19 +307,18 @@ export default function PipelinePage() {
         <Button type="button" variant="outline" onClick={reset}>Reset</Button>
       </div>
 
-      <div className="w-full overflow-x-auto overscroll-x-contain rounded-xl border border-slate-200 bg-[#F5F7FB] p-3 dark:border-slate-800 dark:bg-slate-950">
-        <div className="inline-flex gap-3 pr-2">
+      <div className="w-full overflow-x-auto overscroll-x-contain pb-2">
+        <div className="inline-flex gap-4 pr-2">
           {LEAD_STATUSES.map(([status, label]) => {
             const list = groups[status] || [];
             const n = counts[status] || 0;
             const isOver = over === status;
+            const theme = COL_THEME[status] || COL_THEME.new;
             return (
               <section
                 key={status}
                 style={{ width: COL_W }}
-                className={`flex w-[288px] shrink-0 flex-col rounded-xl border p-2 ${
-                  isOver ? "border-electric bg-blue-50/70" : "border-slate-200 bg-white/80 dark:border-slate-800 dark:bg-slate-900"
-                }`}
+                className={`flex w-[300px] shrink-0 flex-col rounded-[22px] border-2 p-2.5 ${theme.col} ${isOver ? `ring-2 ${theme.ring}` : ""}`}
                 onDragOver={(e) => { e.preventDefault(); setOver(status); }}
                 onDragLeave={() => setOver((v) => (v === status ? null : v))}
                 onDrop={(e) => {
@@ -305,41 +328,45 @@ export default function PipelinePage() {
                   setDragging(null);
                 }}
               >
-                <header className="mb-2 flex h-10 items-center justify-between rounded-lg bg-slate-50 px-3 dark:bg-slate-800">
-                  <h2 className="text-[13px] font-semibold text-ink">{label}</h2>
-                  <span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-bold text-white">{n}</span>
+                <header className="mb-2 flex items-center justify-between px-2 py-1">
+                  <h2 className={`text-[14px] font-bold ${theme.head}`}>{label}</h2>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${theme.badge}`}>{n}</span>
                 </header>
-                <div className="max-h-[min(620px,calc(100vh-360px))] min-h-[200px] space-y-2 overflow-y-auto">
+                <div className="max-h-[min(680px,calc(100vh-340px))] min-h-[220px] space-y-2.5 overflow-y-auto px-0.5">
                   {list.length === 0 && (
-                    <p className="px-2 py-10 text-center text-xs text-muted">No leads in this stage</p>
+                    <p className="px-2 py-10 text-center text-xs text-slate-400">No leads in this stage</p>
                   )}
                   {list.map((l) => {
                     const late = overdue(l);
+                    const track = trackLabel(l, late);
                     return (
                       <article
                         key={l.id}
                         draggable={savingId !== l.id}
                         onDragStart={() => { setDragging(l); setMenuId(null); }}
                         onDragEnd={() => { setDragging(null); setOver(null); }}
-                        className={`relative rounded-xl border bg-white p-3 shadow-card ${
+                        className={`relative rounded-2xl border border-white bg-white p-3.5 shadow-sm ${
                           dragging?.id === l.id ? "opacity-40" : ""
-                        } ${late ? "border-amber-300" : "border-slate-200"} dark:border-slate-700 dark:bg-slate-900`}
+                        }`}
                       >
                         {savingId === l.id && (
-                          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-white/75 text-xs font-semibold text-navy">Saving…</div>
+                          <div className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/80 text-xs font-semibold text-navy">Saving…</div>
                         )}
                         <div className="mb-1 flex items-start justify-between gap-2">
-                          <Link href={`/crm/leads/${l.id}`} className="font-mono text-[11px] text-electric hover:underline">{l.lead_number}</Link>
+                          <Link href={`/crm/leads/${l.id}`} className="min-w-0">
+                            <p className="truncate text-[13px] font-bold text-navy">{l.company_name || l.contact_person}</p>
+                            <p className="truncate text-[11px] text-slate-400">{l.contact_person || l.category_name || l.lead_number}</p>
+                          </Link>
                           <button
                             type="button"
-                            className="rounded p-0.5 text-muted hover:bg-slate-100"
+                            className="rounded-full p-0.5 text-slate-400 hover:bg-slate-100"
                             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setMenuId(menuId === l.id ? null : l.id); }}
                           >
                             <MoreHorizontal size={14} />
                           </button>
                         </div>
                         {menuId === l.id && (
-                          <div ref={menuRef} className="absolute right-2 top-8 z-20 w-40 rounded-lg border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                          <div ref={menuRef} className="absolute right-2 top-8 z-20 w-40 rounded-2xl border border-slate-100 bg-white py-1 text-xs shadow-lg">
                             <Link className="block px-3 py-1.5 hover:bg-slate-50" href={`/crm/leads/${l.id}`}>View lead</Link>
                             <Link className="block px-3 py-1.5 hover:bg-slate-50" href={`/crm/leads/${l.id}`}>Edit lead</Link>
                             {canAssign && <Link className="block px-3 py-1.5 hover:bg-slate-50" href={`/crm/leads/${l.id}`}>Assign lead</Link>}
@@ -347,20 +374,28 @@ export default function PipelinePage() {
                           </div>
                         )}
                         <Link href={`/crm/leads/${l.id}`} className="block" onClick={(e) => { if (dragging) e.preventDefault(); }}>
-                          <p className="truncate text-[13px] font-semibold text-ink">{l.company_name || l.contact_person}</p>
-                          <p className="mt-0.5 text-[12px] text-muted">{l.mobile || "No mobile"}</p>
-                          <p className="mt-1 truncate text-[12px] text-muted">{l.category_name || "No category"}</p>
-                          <p className="mt-1 truncate text-[12px] text-muted">{l.assigned_to_name || "Unassigned"}</p>
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            <Badge tone={heatTone[l.heat || "warm"]}>{(l.heat || "warm").toUpperCase()}</Badge>
-                            {late && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">Overdue</span>}
+                          <p className="mt-2 flex items-center gap-3 text-[11px] text-slate-500">
+                            <span className="inline-flex items-center gap-1">
+                              <IndianRupee size={11} /> {l.expected_budget || "—"}
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar size={11} /> {l.next_follow_up ? formatDate(l.next_follow_up) : formatDate(l.created_at)}
+                            </span>
+                          </p>
+                          <div className="mt-3 flex items-center justify-between gap-2">
+                            <span className="flex min-w-0 items-center gap-1.5">
+                              <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[9px] font-bold text-white ${theme.badge}`}>
+                                {initials(l.assigned_to_name || l.contact_person)}
+                              </span>
+                              <span className="truncate text-[11px] text-slate-500">{l.assigned_to_name || "Unassigned"}</span>
+                            </span>
+                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${track.cls}`}>{track.text}</span>
                           </div>
-                          <p className="mt-2 text-[11px] text-muted">Follow-up: {l.next_follow_up ? formatDate(l.next_follow_up) : "—"}</p>
                         </Link>
                       </article>
                     );
                   })}
-                  {n > list.length && <p className="text-center text-[11px] text-muted">Showing {list.length} of {n}</p>}
+                  {n > list.length && <p className="text-center text-[11px] text-slate-400">Showing {list.length} of {n}</p>}
                 </div>
               </section>
             );

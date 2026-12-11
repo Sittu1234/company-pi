@@ -169,9 +169,24 @@ export default function CrmDashboardPage() {
         )}
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map(([label, value]) => (
-          <StatCard key={String(label)} label={String(label)} value={value} />
-        ))}
+        {kpis.map(([label, value], i) => {
+          const tones = [
+            "border-sky-200 bg-sky-50 text-sky-900",
+            "border-violet-200 bg-violet-50 text-violet-900",
+            "border-cyan-200 bg-cyan-50 text-cyan-900",
+            "border-emerald-200 bg-emerald-50 text-emerald-900",
+            "border-fuchsia-200 bg-fuchsia-50 text-fuchsia-900",
+            "border-orange-200 bg-orange-50 text-orange-900",
+            "border-rose-200 bg-rose-50 text-rose-900",
+            "border-indigo-200 bg-indigo-50 text-indigo-900",
+          ];
+          return (
+            <div key={String(label)} className={`rounded-3xl border-2 px-4 py-3.5 shadow-card ${tones[i % tones.length]}`}>
+              <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">{String(label)}</p>
+              <p className="mt-1 text-2xl font-extrabold">{value}</p>
+            </div>
+          );
+        })}
       </div>
       <p className="text-xs text-muted">Today {data?.today ?? 0} · This week {data?.week ?? 0} · This month {data?.month ?? 0} · Conversion {data?.conversion_rate ?? 0}%</p>
       {perf?.totals && (

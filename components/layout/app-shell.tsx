@@ -20,8 +20,10 @@ import {
   FolderOpen,
   IndianRupee,
   LayoutDashboard,
+  HelpCircle,
   LogOut,
   Menu,
+  Plus,
   Package,
   PanelTop,
   Phone,
@@ -147,6 +149,11 @@ const GROUPS: NavGroup[] = [
   },
 ];
 
+function initials(name?: string) {
+  const parts = String(name || "S").trim().split(/\s+/);
+  return ((parts[0]?.[0] || "S") + (parts[1]?.[0] || "")).toUpperCase();
+}
+
 function navLabel(item: NavItem, role: string) {
   if (role === "sales" && item.salesLabel) return item.salesLabel;
   if (role === "accountant" && item.accountantLabel) return item.accountantLabel;
@@ -244,150 +251,195 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <div className="flex min-h-screen items-center justify-center text-muted">Loading workspace…</div>;
   }
 
-  const width = collapsed ? "lg:w-[72px]" : "lg:w-64";
-  const pad = collapsed ? "lg:pl-[72px]" : "lg:pl-64";
+  const width = collapsed ? "lg:w-[84px]" : "lg:w-[248px]";
+  const createHref =
+    user.role === "sales" || user.role === "counselling" || user.role === "digital_marketing"
+      ? "/crm/leads/new"
+      : user.role === "hr"
+        ? "/hr"
+        : "/invoices/new";
+  const shortcuts = [
+    { href: "/crm/leads/new", label: "New lead", tone: "bg-emerald-400", roles: ["admin", "sales", "manager", "digital_marketing", "counselling"] },
+    { href: "/hr", label: "Leave requests", tone: "bg-rose-400", roles: ["admin", "hr", "manager", "sales", "accountant", "technician"] },
+    { href: "/crm/followups", label: "Follow-ups", tone: "bg-amber-400", roles: ["admin", "md", "sales", "manager", "counselling"] },
+  ].filter((s) => s.roles.includes(user.role));
 
   return (
-    <div className="min-h-screen bg-canvas dark:bg-slate-950">
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-40 flex flex-col bg-navy text-white transition-all lg:translate-x-0",
-          width,
-          open ? "translate-x-0 w-64" : "-translate-x-full w-64"
-        )}
-      >
-        <div className={cn("flex items-center gap-3 border-b border-white/10 px-4 py-4", collapsed && "lg:justify-center lg:px-2")}>
-          <img src="/kalpna-logo.jpg" alt="Kalpna Traders" className="h-9 w-9 rounded-lg bg-white object-contain p-0.5" />
-          {(!collapsed || open) && (
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold">Kalpna Traders</p>
-              <p className="text-[10px] text-white/60">Enterprise CRM</p>
-            </div>
+    <div className="sky-shell min-h-screen p-2 sm:p-3 lg:p-4">
+      <div className="relative mx-auto flex min-h-[calc(100vh-1rem)] max-w-[1600px] overflow-hidden rounded-[28px] bg-white/55 shadow-soft backdrop-blur-xl dark:bg-slate-900/70 lg:min-h-[calc(100vh-2rem)]">
+        <aside
+          className={cn(
+            "fixed inset-y-2 left-2 z-40 flex w-64 flex-col rounded-[24px] border border-white/70 bg-white/90 shadow-card backdrop-blur-xl transition-all dark:border-slate-800 dark:bg-slate-900/95 lg:absolute lg:inset-y-0 lg:left-0 lg:rounded-none lg:border-0 lg:border-r lg:border-white/60 lg:bg-white/80 lg:shadow-none",
+            width,
+            open ? "translate-x-0" : "-translate-x-[120%] lg:translate-x-0"
           )}
-          <button className="ml-auto lg:hidden" onClick={() => setOpen(false)}><X size={16} /></button>
-        </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
-          {groups.map((group) => {
-            const groupActive = group.items.some((item) =>
-              item.href === "/crm"
-                ? pathname === "/crm"
-                : pathname === item.href || pathname.startsWith(item.href + "/")
-            );
-            const expanded = collapsed && !open ? false : (openMenus[group.title] ?? groupActive);
-            return (
-              <div key={group.title}>
-                {(!collapsed || open) && (
-                  <button
-                    type="button"
-                    onClick={() => setOpenMenus((prev) => ({ ...prev, [group.title]: !(prev[group.title] ?? groupActive) }))}
-                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/50 hover:text-white/80"
-                  >
-                    {group.title}
-                    <ChevronDown size={12} className={cn(expanded && "rotate-180")} />
-                  </button>
-                )}
-                {(expanded || (collapsed && !open)) && (
-                  <div className="space-y-0.5">
-                    {group.items.map((item) => {
-                      const active =
-                        item.href === "/crm"
-                          ? pathname === "/crm"
-                          : pathname === item.href || pathname.startsWith(item.href + "/");
-                      const Icon = item.icon;
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          title={navLabel(item, user.role)}
-                          onClick={() => setOpen(false)}
-                          className={cn(
-                            "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium",
-                            active ? "bg-white text-navy" : "text-white/75 hover:bg-white/10 hover:text-white",
-                            collapsed && !open && "lg:justify-center lg:px-0"
-                          )}
-                        >
-                          <Icon size={16} className="shrink-0" />
-                          {(!collapsed || open) && <span className="truncate">{navLabel(item, user.role)}</span>}
-                        </Link>
-                      );
-                    })}
-                  </div>
-                )}
+        >
+          <div className={cn("flex items-center gap-3 px-4 py-5", collapsed && "lg:justify-center lg:px-2")}>
+            <img src="/kalpna-logo.jpg" alt="Kalpna Traders" className="h-10 w-10 rounded-2xl bg-white object-contain p-0.5 shadow-sm" />
+            {(!collapsed || open) && (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-navy">Kalpna Traders</p>
+                <p className="text-[10px] font-medium text-slate-400">SPARS ERP</p>
               </div>
-            );
-          })}
-        </nav>
-        <div className="border-t border-white/10 p-3">
-          <button
-            type="button"
-            className="mb-2 hidden w-full items-center justify-center rounded-md py-1.5 text-white/60 hover:bg-white/10 lg:flex"
-            onClick={() => {
-              const next = !collapsed;
-              setCollapsed(next);
-              localStorage.setItem("spars_sidebar", next ? "1" : "0");
-            }}
-          >
-            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-          </button>
-          {(!collapsed || open) && (
-            <div className="rounded-lg bg-white/10 px-3 py-2">
-              <p className="truncate text-sm font-semibold">{user.name}</p>
-              <p className="truncate text-[11px] capitalize text-white/60">
-                {user.role.replace("_", " ")}
-                {user.employee_id ? ` · ${user.employee_id}` : ""}
-              </p>
-              <button
-                className="mt-2 flex w-full items-center justify-center gap-2 rounded-md bg-white/10 py-1.5 text-xs font-semibold hover:bg-white/20"
-                onClick={() => { clearSession(); router.replace("/"); }}
-              >
-                <LogOut size={12} /> Sign out
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
+            )}
+            <button className="ml-auto rounded-full p-1 text-slate-400 lg:hidden" onClick={() => setOpen(false)}><X size={16} /></button>
+          </div>
+          <nav className="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
+            {groups.map((group) => {
+              const groupActive = group.items.some((item) =>
+                item.href === "/crm"
+                  ? pathname === "/crm"
+                  : pathname === item.href || pathname.startsWith(item.href + "/")
+              );
+              const expanded = collapsed && !open ? false : (openMenus[group.title] ?? groupActive);
+              return (
+                <div key={group.title}>
+                  {(!collapsed || open) && (
+                    <button
+                      type="button"
+                      onClick={() => setOpenMenus((prev) => ({ ...prev, [group.title]: !(prev[group.title] ?? groupActive) }))}
+                      className="flex w-full items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400"
+                    >
+                      {group.title}
+                      <ChevronDown size={12} className={cn(expanded && "rotate-180")} />
+                    </button>
+                  )}
+                  {(expanded || (collapsed && !open)) && (
+                    <div className="space-y-0.5">
+                      {group.items.map((item) => {
+                        const active =
+                          item.href === "/crm"
+                            ? pathname === "/crm"
+                            : pathname === item.href || pathname.startsWith(item.href + "/");
+                        const Icon = item.icon;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            title={navLabel(item, user.role)}
+                            onClick={() => setOpen(false)}
+                            className={cn(
+                              "flex items-center gap-2.5 rounded-2xl px-2.5 py-2 text-[13px] font-medium",
+                              active ? "bg-navy text-white shadow-sm" : "text-slate-600 hover:bg-sky-50 hover:text-navy",
+                              collapsed && !open && "lg:justify-center lg:px-0"
+                            )}
+                          >
+                            <Icon size={16} className="shrink-0" />
+                            {(!collapsed || open) && <span className="truncate">{navLabel(item, user.role)}</span>}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {(!collapsed || open) && shortcuts.length > 0 && (
+              <div className="pt-2">
+                <p className="px-2 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Shortcuts</p>
+                {shortcuts.map((s) => (
+                  <Link key={s.href} href={s.href} onClick={() => setOpen(false)} className="flex items-center gap-2 rounded-2xl px-2.5 py-2 text-[13px] font-medium text-slate-600 hover:bg-sky-50">
+                    <span className={cn("h-2 w-2 rounded-full", s.tone)} />
+                    {s.label}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </nav>
+          <div className="p-3">
+            <button
+              type="button"
+              className="mb-2 hidden w-full items-center justify-center rounded-2xl py-1.5 text-slate-400 hover:bg-sky-50 lg:flex"
+              onClick={() => {
+                const next = !collapsed;
+                setCollapsed(next);
+                localStorage.setItem("spars_sidebar", next ? "1" : "0");
+              }}
+            >
+              {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            </button>
+            {(!collapsed || open) && (
+              <div className="flex items-center gap-3 rounded-2xl bg-sky-50/80 px-3 py-2.5 dark:bg-slate-800">
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-navy text-xs font-bold text-white">
+                  {initials(user.name)}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-navy">{user.name}</p>
+                  <p className="truncate text-[11px] capitalize text-slate-400">
+                    {user.role.replace("_", " ")}
+                    {user.employee_id ? ` · ${user.employee_id}` : ""}
+                  </p>
+                </div>
+                <button
+                  className="rounded-full p-1.5 text-slate-400 hover:bg-white"
+                  onClick={() => { clearSession(); router.replace("/"); }}
+                  title="Sign out"
+                >
+                  <LogOut size={14} />
+                </button>
+              </div>
+            )}
+            {(!collapsed || open) && (
+              <Link href="/dashboard" className="mt-2 flex items-center gap-2 px-2 py-1 text-xs text-slate-400 hover:text-navy">
+                <HelpCircle size={12} /> Help Center
+              </Link>
+            )}
+          </div>
+        </aside>
 
-      <div className={cn("transition-[padding]", pad)}>
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white px-4 dark:border-slate-800 dark:bg-slate-900">
-          <button className="rounded-md p-2 hover:bg-slate-100 lg:hidden" onClick={() => setOpen(true)}>
-            <Menu size={18} />
-          </button>
-          <div className="hidden min-w-0 flex-1 md:block">
-            <Breadcrumbs items={crumbsFor(pathname)} />
-          </div>
-          <form
-            className="relative hidden max-w-sm flex-1 md:block"
-            onSubmit={(e) => {
-              e.preventDefault();
-              router.push(q.trim() ? `/crm/leads?q=${encodeURIComponent(q.trim())}` : "/crm/leads");
-            }}
-          >
-            <Search size={14} className="pointer-events-none absolute left-3 top-2.5 text-muted" />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search leads…"
-              className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-3 text-sm text-ink placeholder:text-muted focus:border-electric focus:bg-white focus:outline-none"
-            />
-          </form>
-          <div className="ml-auto flex items-center gap-2">
-            <HeaderPunch />
-            <Link href="/notifications" className="relative rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800">
-              <Bell size={15} />
-              {unread > 0 && (
-                <span className="absolute -right-1 -top-1 min-w-[16px] rounded-full bg-red-600 px-1 text-center text-[10px] font-bold text-white">
-                  {unread > 9 ? "9+" : unread}
-                </span>
-              )}
-            </Link>
-            <ThemeToggle />
-            <div className="hidden text-right sm:block">
-              <p className="text-xs font-semibold text-ink">{user.name}</p>
-              <p className="text-[11px] capitalize text-muted">{user.role.replace("_", " ")}{user.employee_id ? ` · ${user.employee_id}` : ""}</p>
+        <div className={cn("flex min-w-0 flex-1 flex-col", collapsed ? "lg:pl-[84px]" : "lg:pl-[248px]")}>
+          <header className="sticky top-0 z-30 flex flex-wrap items-center gap-3 px-4 py-3 md:px-6">
+            <button className="rounded-full bg-white/80 p-2 shadow-sm lg:hidden" onClick={() => setOpen(true)}>
+              <Menu size={18} />
+            </button>
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-navy text-sm font-bold text-white shadow-sm">
+                {initials(user.name)}
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-base font-bold text-navy">{user.name}</p>
+                <p className="truncate text-xs text-slate-400">Welcome back to SPARS</p>
+              </div>
             </div>
-          </div>
-        </header>
-        <main className="mx-auto max-w-[1400px] p-4 md:p-6">{children}</main>
+            <div className="hidden min-w-0 flex-1 lg:block">
+              <Breadcrumbs items={crumbsFor(pathname)} />
+            </div>
+            <form
+              className="relative order-last w-full md:order-none md:max-w-xs md:flex-1"
+              onSubmit={(e) => {
+                e.preventDefault();
+                router.push(q.trim() ? `/crm/leads?q=${encodeURIComponent(q.trim())}` : "/crm/leads");
+              }}
+            >
+              <Search size={14} className="pointer-events-none absolute left-3.5 top-2.5 text-slate-400" />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search leads…"
+                className="h-10 w-full rounded-full border-0 bg-white/90 pl-9 pr-3 text-sm text-ink shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-electric/30"
+              />
+            </form>
+            <div className="ml-auto flex items-center gap-2">
+              <HeaderPunch />
+              <Link href="/notifications" className="relative rounded-full bg-white/90 p-2.5 shadow-sm">
+                <Bell size={15} />
+                {unread > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-rose-500 px-1 text-center text-[10px] font-bold text-white">
+                    {unread > 9 ? "9+" : unread}
+                  </span>
+                )}
+              </Link>
+              <Link href="/calendar" className="hidden rounded-full bg-white/90 px-3 py-2 text-xs font-semibold text-navy shadow-sm sm:inline-flex">
+                <CalendarDays size={14} className="mr-1" /> Schedule
+              </Link>
+              <ThemeToggle />
+              <Link href={createHref} className="hidden rounded-full bg-electric px-4 py-2 text-xs font-bold text-white shadow-sm sm:inline-flex">
+                <Plus size={14} className="mr-1" /> Create
+              </Link>
+            </div>
+          </header>
+          <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-6 md:px-6">{children}</main>
+        </div>
       </div>
       <AttendanceVerifyModal />
     </div>

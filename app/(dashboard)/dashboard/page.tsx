@@ -5,10 +5,10 @@ import { useEffect, useState } from "react";
 import {
   FileText,
   IndianRupee,
-  Plus,
   Users,
   Clock,
   ArrowRight,
+  CalendarDays,
 } from "lucide-react";
 import {
   Bar,
@@ -70,10 +70,24 @@ const statusTone: Record<string, "slate" | "blue" | "green" | "amber" | "rose"> 
   cancelled: "rose",
 };
 
+type RosterRow = { user: number; user_name: string; user_role?: string; status: string; check_in?: string | null };
+type FollowRow = { id: number; company_name?: string; due_at: string; is_done: boolean; notes?: string };
+type LeaveRow = { id: number; user_name?: string; kind?: string; start_date?: string; end_date?: string; status?: string };
+
+function avatarTone(status: string) {
+  if (status === "present" || status === "Approved" || status === "approved") return "bg-emerald-100 text-emerald-700";
+  if (status === "absent" || status === "rejected") return "bg-rose-100 text-rose-700";
+  if (status === "leave" || status === "sick" || status === "pending") return "bg-amber-100 text-amber-700";
+  return "bg-sky-100 text-sky-700";
+}
+
 export default function DashboardPage() {
   const [data, setData] = useState<Dash | null>(null);
   const [punch, setPunch] = useState<PunchSession | null>(null);
   const [worked, setWorked] = useState("00:00:00");
+  const [roster, setRoster] = useState<RosterRow[]>([]);
+  const [followups, setFollowups] = useState<FollowRow[]>([]);
+  const [leaves, setLeaves] = useState<LeaveRow[]>([]);
   const user = getStoredUser();
   const role = user?.role;
   const salesUser = isSales(role);
@@ -82,6 +96,15 @@ export default function DashboardPage() {
 
   function load() {
     api<Dash>("/api/reports/dashboard/").then(setData).catch(() => setData(null));
+    api<{ rows?: RosterRow[] }>(`/api/attendance/roster/?date=${kolkataDate()}`)
+      .then((d) => setRoster(d.rows || []))
+      .catch(() => setRoster([]));
+    api<{ results?: FollowRow[] }>("/api/erp/followups/?page_size=6&ordering=due_at")
+      .then((d) => setFollowups(d.results || []))
+      .catch(() => setFollowups([]));
+    api<{ results?: LeaveRow[] }>("/api/erp/leaves/?page_size=8")
+      .then((d) => setLeaves(d.results || []))
+      .catch(() => setLeaves([]));
   }
 
   useEffect(() => {
@@ -168,92 +191,185 @@ export default function DashboardPage() {
     { label: "Pending Quotations", value: data?.pending_quotations ?? "-", icon: Clock, color: "bg-amber-50 text-amber-700" },
   ];
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-navy">
-            {salesUser || accountsUser ? `Hello, ${user?.name}` : "Dashboard"}
-          </h1>
-          <p className="text-sm text-slate-500">
-            {salesUser
-              ? "Your dealers → Create PI → Send to dealer. Check in for attendance."
-              : accountsUser
-                ? "All company PIs, GST, print/PDF and send. Check in for attendance."
-                : "SPARS ERP overview for today"}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          {canWriteInvoices(role) && (
-            <Link href="/invoices/new">
-              <Button>
-                <Plus size={16} /> New PI
-              </Button>
-            </Link>
-          )}
-          {accountsUser && (
-            <Link href="/invoices">
-              <Button>All PIs</Button>
-            </Link>
-          )}
-          <Link href="/dealers">
-            <Button variant="outline">Dealers</Button>
-          </Link>
-        </div>
-      </div>
+  const today = new Date();
+  const calDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const dayNum = today.getDate();
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+  const attRows = roster.slice(0, 6);
+  const presentN = roster.filter((r) => r.status === "present" || r.check_in).length;
+  const absentN = roster.filter((r) => r.status === "absent").length;
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => {
           const Icon = s.icon;
           return (
             <div key={s.label} className="stat-card">
-              <div className={`mb-3 inline-flex rounded-xl p-2 ${s.color}`}>
-                <Icon size={18} />
+              <div className={`mb-2 inline-flex rounded-2xl p-2 ${s.color}`}>
+                <Icon size={16} />
               </div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{s.label}</p>
-              <p className="mt-1 text-2xl font-extrabold text-navy">{s.value}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{s.label}</p>
+              <p className="mt-0.5 text-xl font-extrabold text-navy">{s.value}</p>
             </div>
           );
         })}
       </div>
 
-      {(salesUser || accountsUser || isAdmin) && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-card">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Today&apos;s attendance</p>
-              <p className="mt-1 text-lg font-extrabold text-navy">
-                {punch?.checkOut ? "Checked out" : punch?.checkIn ? "Logged in" : "Not checked in"}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="success" onClick={checkIn} disabled={Boolean(punch?.checkIn || att?.check_in)}>
-                Check in
-              </Button>
-              <Button variant="navy" onClick={checkOut} disabled={!(punch?.checkIn || att?.check_in) || Boolean(punch?.checkOut || att?.check_out)}>
-                Check out
-              </Button>
-              <Link href="/attendance">
-                <Button variant="outline">Attendance</Button>
-              </Link>
-            </div>
+      <div className="grid gap-4 xl:grid-cols-12">
+        <section className="stat-card xl:col-span-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-navy">Attendance Report</h2>
+            <Link href="/attendance" className="text-xs font-semibold text-electric">See All</Link>
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-50 px-4 py-3">
-              <p className="text-[11px] font-semibold uppercase text-slate-500">Login time</p>
-              <p className="mt-1 font-mono text-xl font-bold text-navy">{formatTime(punch?.checkIn || att?.check_in)}</p>
-            </div>
-            <div className="rounded-xl bg-emerald-50 px-4 py-3">
-              <p className="text-[11px] font-semibold uppercase text-emerald-700">Working time</p>
-              <p className="mt-1 font-mono text-xl font-bold text-emerald-800">{punch?.checkIn ? worked : "00:00:00"}</p>
-            </div>
-            <div className="rounded-xl bg-slate-50 px-4 py-3">
-              <p className="text-[11px] font-semibold uppercase text-slate-500">Logout time</p>
-              <p className="mt-1 font-mono text-xl font-bold text-navy">{formatTime(punch?.checkOut || att?.check_out)}</p>
-            </div>
+          <div className="mb-3 flex gap-3 text-xs">
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-600">Absent {data?.absent_today ?? absentN}</span>
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Present {data?.present_today ?? presentN}</span>
           </div>
-        </div>
-      )}
+          <div className="space-y-2.5">
+            {attRows.map((r) => (
+              <div key={r.user} className="flex items-center gap-3">
+                <div className={`flex h-9 w-9 items-center justify-center rounded-full text-[11px] font-bold ${avatarTone(r.status)}`}>
+                  {r.user_name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-navy">{r.user_name}</p>
+                  <p className="truncate text-[11px] capitalize text-slate-400">{r.user_role || "Staff"}</p>
+                </div>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${avatarTone(r.status)}`}>
+                  {r.status === "unmarked" ? "—" : r.check_in?.slice(0, 5) || r.status}
+                </span>
+              </div>
+            ))}
+            {!attRows.length && <p className="text-sm text-slate-400">No attendance rows yet</p>}
+          </div>
+        </section>
+
+        <section className="stat-card xl:col-span-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-navy">Tasks</h2>
+            <Link href="/crm/followups" className="text-xs font-semibold text-electric">+ Add</Link>
+          </div>
+          <div className="space-y-3">
+            {followups.slice(0, 5).map((f) => (
+              <div key={f.id} className="flex gap-3">
+                <span className={`mt-1 h-4 w-4 shrink-0 rounded-full border ${f.is_done ? "border-emerald-400 bg-emerald-400" : "border-slate-300"}`} />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-navy">{f.company_name || f.notes || "Follow-up"}</p>
+                  <p className="truncate text-xs text-slate-400">{f.notes || "CRM follow-up"}</p>
+                  <span className="mt-1 inline-flex rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-600">
+                    {f.is_done ? "Done" : "Today"}
+                  </span>
+                </div>
+              </div>
+            ))}
+            {!followups.length && <p className="text-sm text-slate-400">No follow-ups due</p>}
+          </div>
+        </section>
+
+        <section className="stat-card xl:col-span-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-navy"><CalendarDays size={16} /> Schedule</h2>
+            <Link href="/calendar" className="text-xs font-semibold text-electric">See All</Link>
+          </div>
+          <p className="text-center text-xs font-semibold text-slate-400">
+            {today.toLocaleString("en-IN", { month: "long", year: "numeric" })}
+          </p>
+          <div className="mt-2 grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-400">
+            {calDays.map((d) => <span key={d}>{d}</span>)}
+          </div>
+          <div className="mt-1 flex justify-center gap-1">
+            {[-2, -1, 0, 1, 2].map((off) => {
+              const n = dayNum + off;
+              const on = off === 0;
+              return (
+                <span key={off} className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${on ? "bg-navy text-white" : "text-slate-500"}`}>
+                  {n}
+                </span>
+              );
+            })}
+          </div>
+          {(salesUser || accountsUser || isAdmin) && (
+            <div className="mt-4 rounded-2xl bg-sky-50 p-3">
+              <p className="text-[11px] font-semibold uppercase text-slate-400">My punch</p>
+              <p className="text-sm font-bold text-navy">{punch?.checkOut ? "Checked out" : punch?.checkIn ? `In ${formatTime(punch.checkIn)}` : "Not checked in"}</p>
+              <p className="font-mono text-xs text-emerald-700">{punch?.checkIn ? worked : "00:00:00"}</p>
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="success" onClick={checkIn} disabled={Boolean(punch?.checkIn || att?.check_in)}>Check in</Button>
+                <Button size="sm" variant="navy" onClick={checkOut} disabled={!(punch?.checkIn || att?.check_in) || Boolean(punch?.checkOut || att?.check_out)}>Check out</Button>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-12">
+        <section className="table-wrap xl:col-span-8">
+          <div className="flex items-center justify-between px-5 py-4">
+            <h2 className="text-sm font-bold text-navy">Leave Requests</h2>
+            <Link href="/hr" className="text-xs font-semibold text-electric">See All</Link>
+          </div>
+          <table className="w-full text-sm">
+            <thead className="text-left text-[11px] uppercase text-slate-400">
+              <tr>
+                <th className="px-5 py-2">Employee</th>
+                <th className="px-5 py-2">Leave type & date</th>
+                <th className="px-5 py-2">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {leaves.slice(0, 6).map((lv) => (
+                <tr key={lv.id} className="border-t border-slate-100">
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-[10px] font-bold text-navy">
+                        {(lv.user_name || "E").slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="font-semibold text-navy">{lv.user_name || "Employee"}</span>
+                    </div>
+                  </td>
+                  <td className="px-5 py-3 capitalize text-slate-500">
+                    {(lv.kind || "leave").replace("_", " ")}
+                    <span className="mt-0.5 block text-xs">{lv.start_date} – {lv.end_date}</span>
+                  </td>
+                  <td className="px-5 py-3">
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${avatarTone(lv.status || "")}`}>
+                      {lv.status || "—"}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+              {!leaves.length && (
+                <tr>
+                  <td colSpan={3} className="px-5 py-8 text-center text-sm text-slate-400">No leave requests</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </section>
+        <section className="stat-card xl:col-span-4">
+          <h2 className="mb-3 text-sm font-bold text-navy">Team snapshot</h2>
+          <p className="text-3xl font-extrabold text-navy">{data?.sales_team_count ?? roster.length}</p>
+          <p className="text-xs text-slate-400">People on the sales / staff roster</p>
+          <div className="mt-4 flex -space-x-2">
+            {roster.slice(0, 6).map((r) => (
+              <span key={r.user} title={r.user_name} className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-navy text-[10px] font-bold text-white">
+                {r.user_name.slice(0, 1)}
+              </span>
+            ))}
+          </div>
+          <Link href="/crm/sales-team" className="mt-4 inline-flex rounded-full bg-electric px-4 py-2 text-xs font-bold text-white">
+            View progress
+          </Link>
+          <div className="mt-4 grid gap-2">
+            {canWriteInvoices(role) && (
+              <Link href="/invoices/new"><Button className="w-full" variant="navy">New PI</Button></Link>
+            )}
+            <Link href="/dealers"><Button className="w-full" variant="outline">Dealers</Button></Link>
+            <Link href="/crm/leads"><Button className="w-full" variant="outline">Leads</Button></Link>
+          </div>
+        </section>
+      </div>
 
       {(accountsUser || isAdmin) && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -332,8 +448,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="table-wrap lg:col-span-2">
+      <div className="grid gap-4">
+        <div className="table-wrap">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="font-bold text-navy">{salesUser ? "My Recent PIs" : "Recent PI List"}</h2>
             <Link href="/invoices" className="text-sm font-semibold text-electric">
@@ -371,63 +487,6 @@ export default function DashboardPage() {
               ))}
             </tbody>
           </table>
-        </div>
-        <div className="stat-card">
-          <h2 className="mb-4 font-bold text-navy">Quick Actions</h2>
-          <div className="grid gap-2">
-            {canWriteInvoices(role) && (
-              <Link href="/invoices/new">
-                <Button className="w-full justify-start" variant="navy">
-                  Create Proforma Invoice
-                </Button>
-              </Link>
-            )}
-            {accountsUser && (
-              <Link href="/invoices">
-                <Button className="w-full justify-start" variant="navy">
-                  View all PIs
-                </Button>
-              </Link>
-            )}
-            {canWriteInvoices(role) && (
-              <Link href="/dealers/new">
-                <Button className="w-full justify-start" variant="outline">
-                  Add Dealer
-                </Button>
-              </Link>
-            )}
-            <Link href="/price-list">
-              <Button className="w-full justify-start" variant="outline">
-                Price List
-              </Button>
-            </Link>
-            {(salesUser || accountsUser) && (
-              <Link href="/attendance">
-                <Button className="w-full justify-start" variant="outline">
-                  Mark Attendance
-                </Button>
-              </Link>
-            )}
-            {isAdmin && (
-              <Link href="/products">
-                <Button className="w-full justify-start" variant="outline">
-                  Manage Products
-                </Button>
-              </Link>
-            )}
-            {(accountsUser || salesUser) && (
-              <Link href="/products">
-                <Button className="w-full justify-start" variant="outline">
-                  Product Catalog
-                </Button>
-              </Link>
-            )}
-            <Link href="/reports">
-              <Button className="w-full justify-start" variant="outline">
-                {salesUser ? "My Reports" : accountsUser ? "Accounts Reports" : "Open Reports"}
-              </Button>
-            </Link>
-          </div>
         </div>
       </div>
     </div>

@@ -5,7 +5,7 @@
 :root {
   --navy: #173b65;
   --electric: #2563eb;
-  --canvas: #f5f7fa;
+  --canvas: #d7e8f8;
   --ink: #172b4d;
   --muted: #64748b;
 }
@@ -19,16 +19,27 @@ body {
   @apply bg-canvas text-ink antialiased dark:bg-slate-950 dark:text-slate-100;
 }
 
+.sky-shell {
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(255, 255, 255, 0.85), transparent 55%),
+    radial-gradient(900px 400px at 90% 0%, rgba(147, 197, 253, 0.45), transparent 50%),
+    linear-gradient(180deg, #cfe6fb 0%, #eaf4ff 42%, #d4e8f8 100%);
+}
+
+.dark .sky-shell {
+  background: linear-gradient(180deg, #0b1220 0%, #111827 100%);
+}
+
 .erp-gradient {
   background: #173b65;
 }
 
 .stat-card {
-  @apply rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-card dark:border-slate-800 dark:bg-slate-900;
+  @apply rounded-3xl border border-white/80 bg-white/90 px-4 py-3.5 shadow-card backdrop-blur dark:border-slate-800 dark:bg-slate-900/90;
 }
 
 .table-wrap {
-  @apply overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900;
+  @apply overflow-x-auto rounded-3xl border border-white/80 bg-white/90 shadow-card backdrop-blur dark:border-slate-800 dark:bg-slate-900/90;
 }
 
 .excel-sheet {
