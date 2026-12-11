@@ -77,24 +77,35 @@ export default function AssignmentPage() {
   const [source, setSource] = useState("");
   const [showRules, setShowRules] = useState(false);
   const [rule, setRule] = useState({ name: "", category: "", source: "", city: "", assigned_to: "" });
+  const [loadError, setLoadError] = useState("");
+  const [drillLabel, setDrillLabel] = useState("");
 
-  function loadLeads(cat = slug, scope = tab, who = person, af = from, at = to) {
+  function loadLeads(cat = slug, scope = tab, who = person, af = from, at = to, drill = false) {
     const p = new URLSearchParams({ page_size: "100" });
     if (scope === "unassigned") p.set("unassigned", "1");
-    if (scope === "assigned") p.set("assigned", "1");
+    if (scope === "assigned" && !drill) p.set("assigned", "1");
     if (cat) p.set("category_slug", cat);
-    if (who) p.set("assigned_to", who);
-    if (af) p.set("assigned_from", af);
-    if (at) p.set("assigned_to_date", at);
+    if (drill) {
+      if (who) p.set("assignment_user", who);
+      if (af) p.set("assigned_from", af);
+      if (at) p.set("assigned_to_date", at);
+    } else {
+      if (who) p.set("assigned_to", who);
+      if (af) p.set("assigned_from", af);
+      if (at) p.set("assigned_to_date", at);
+    }
     api<Paginated<Lead>>(`/api/erp/leads/?${p}`)
       .then((d) => {
+        setLoadError("");
         setRows(d.results || []);
         setCount(d.count || 0);
       })
       .catch((err) => {
         setRows([]);
         setCount(0);
-        toast.error(err instanceof Error ? err.message : "Could not load leads");
+        const msg = err instanceof Error ? err.message : "Could not load leads";
+        setLoadError(msg);
+        toast.error(msg);
       });
   }
 
@@ -106,8 +117,14 @@ export default function AssignmentPage() {
     if (src) p.set("source", src);
     if (cat) p.set("category_slug", cat);
     api<AssignmentLog>(`/api/erp/leads/assignment_log/?${p}`)
-      .then(setLog)
-      .catch(() => setLog(null));
+      .then((d) => {
+        setLog(d);
+      })
+      .catch((err) => {
+        setLog(null);
+        const msg = err instanceof Error ? err.message : "Could not load assignment history";
+        setLoadError(msg);
+      });
   }
 
   useEffect(() => {
@@ -174,6 +191,53 @@ export default function AssignmentPage() {
     }));
   }, [log]);
 
+  function showTodayExecutive(id: number | null, name: string, count: number) {
+    const t = log?.today || kolkataToday();
+    setTab("assigned");
+    setPerson(id ? String(id) : "");
+    setFrom(t);
+    setTo(t);
+    setSlug("");
+    setSelected([]);
+    setDrillLabel(`${name}: ${count} lead${count === 1 ? "" : "s"} assigned today`);
+    loadLeads("", "assigned", id ? String(id) : "", t, t, true);
+  }
+
+  function showTodayCategory(catSlug: string, name: string, count: number) {
+    const t = log?.today || kolkataToday();
+    setTab("assigned");
+    setPerson("");
+    setFrom(t);
+    setTo(t);
+    setSlug(catSlug);
+    setSelected([]);
+    setDrillLabel(`${name}: ${count} lead${count === 1 ? "" : "s"} assigned today`);
+    loadLeads(catSlug, "assigned", "", t, t, true);
+  }
+
+  function showUnassignedCategory(catSlug: string, name: string) {
+    setTab("unassigned");
+    setPerson("");
+    setFrom("");
+    setTo("");
+    setSlug(catSlug);
+    setSelected([]);
+    setDrillLabel(`Unassigned · ${name}`);
+    loadLeads(catSlug, "unassigned", "", "", "", false);
+  }
+
+  function showHistoryPerson(id: number | null, name: string, count: number, day?: string) {
+    const t0 = day || from || log?.today || kolkataToday();
+    const t1 = day || to || t0;
+    setTab("assigned");
+    setPerson(id ? String(id) : "");
+    setFrom(t0);
+    setTo(t1);
+    setSelected([]);
+    setDrillLabel(`${name}: ${count} lead${count === 1 ? "" : "s"}${day ? ` on ${formatDate(day)}` : ""}`);
+    loadLeads(slug, "assigned", id ? String(id) : "", t0, t1, true);
+  }
+
   return (
     <div className="space-y-5">
       <div>
@@ -181,17 +245,48 @@ export default function AssignmentPage() {
         <p className="text-sm text-slate-500">
           Tick unassigned leads → pick executive → Assign. History shows who got how many, on which date.
         </p>
+        {loadError ? (
+          <p className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{loadError}</p>
+        ) : null}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl bg-white p-4 shadow-card">
+        <button
+          type="button"
+          className="rounded-2xl bg-white p-4 text-left shadow-card hover:ring-2 hover:ring-electric/30"
+          onClick={() => {
+            setTab("unassigned");
+            setPerson("");
+            setSlug("");
+            setFrom("");
+            setTo("");
+            setDrillLabel("");
+            setSelected([]);
+            loadLeads("", "unassigned", "", "", "", false);
+          }}
+        >
           <p className="text-[11px] font-semibold uppercase text-slate-500">Unassigned now</p>
           <p className="text-2xl font-extrabold text-navy">{log?.unassigned_total ?? count}</p>
-        </div>
-        <div className="rounded-2xl bg-white p-4 shadow-card">
+        </button>
+        <button
+          type="button"
+          className="rounded-2xl bg-white p-4 text-left shadow-card hover:ring-2 hover:ring-electric/30"
+          onClick={() => {
+            const t = log?.today || kolkataToday();
+            const n = log?.today_total || 0;
+            setTab("assigned");
+            setPerson("");
+            setSlug("");
+            setFrom(t);
+            setTo(t);
+            setSelected([]);
+            setDrillLabel(`Assigned today: ${n} lead${n === 1 ? "" : "s"}`);
+            loadLeads("", "assigned", "", t, t, true);
+          }}
+        >
           <p className="text-[11px] font-semibold uppercase text-slate-500">Assigned today</p>
           <p className="text-2xl font-extrabold text-navy">{log?.today_total ?? 0}</p>
-        </div>
+        </button>
         <div className="rounded-2xl bg-white p-4 shadow-card sm:col-span-2">
           <p className="text-[11px] font-semibold uppercase text-slate-500">Today by executive</p>
           {todayCards.length === 0 ? (
@@ -199,9 +294,16 @@ export default function AssignmentPage() {
           ) : (
             <div className="mt-2 flex flex-wrap gap-2">
               {todayCards.map((c) => (
-                <Badge key={String(c.id)} tone="blue">
-                  {c.name}: {c.count}
-                </Badge>
+                <button
+                  key={String(c.id)}
+                  type="button"
+                  onClick={() => showTodayExecutive(c.id, c.name, c.count)}
+                  className="rounded-full focus:outline-none focus:ring-2 focus:ring-electric"
+                >
+                  <Badge tone="blue" className="cursor-pointer normal-case hover:ring-2 hover:ring-electric/40">
+                    {c.name}: {c.count}
+                  </Badge>
+                </button>
               ))}
             </div>
           )}
@@ -211,7 +313,14 @@ export default function AssignmentPage() {
             <p className="text-[11px] font-semibold uppercase text-slate-500">Unassigned by category</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {log?.unassigned_by_category?.map((c) => (
-                <Badge key={c.slug || c.name} tone="amber">{c.name}: {c.count}</Badge>
+                <button
+                  key={c.slug || c.name}
+                  type="button"
+                  onClick={() => showUnassignedCategory(c.slug, c.name)}
+                  className="rounded-full focus:outline-none focus:ring-2 focus:ring-electric"
+                >
+                  <Badge tone="amber" className="cursor-pointer hover:ring-2 hover:ring-amber-300">{c.name}: {c.count}</Badge>
+                </button>
               ))}
             </div>
           </div>
@@ -221,7 +330,14 @@ export default function AssignmentPage() {
             <p className="text-[11px] font-semibold uppercase text-slate-500">Today by category</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {log?.today_by_category?.map((c) => (
-                <Badge key={c.slug || c.name} tone="green">{c.name}: {c.count}</Badge>
+                <button
+                  key={c.slug || c.name}
+                  type="button"
+                  onClick={() => showTodayCategory(c.slug, c.name, c.count)}
+                  className="rounded-full focus:outline-none focus:ring-2 focus:ring-electric"
+                >
+                  <Badge tone="green" className="cursor-pointer hover:ring-2 hover:ring-emerald-300">{c.name}: {c.count}</Badge>
+                </button>
               ))}
             </div>
           </div>
@@ -229,10 +345,10 @@ export default function AssignmentPage() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <Button variant={tab === "unassigned" ? "navy" : "outline"} onClick={() => { setTab("unassigned"); setSelected([]); loadLeads(slug, "unassigned"); }}>
+        <Button variant={tab === "unassigned" ? "navy" : "outline"} onClick={() => { setTab("unassigned"); setDrillLabel(""); setSelected([]); loadLeads(slug, "unassigned"); }}>
           Unassigned ({tab === "unassigned" ? count : log?.unassigned_total ?? 0})
         </Button>
-        <Button variant={tab === "assigned" ? "navy" : "outline"} onClick={() => { setTab("assigned"); setSelected([]); loadLeads(slug, "assigned"); }}>
+        <Button variant={tab === "assigned" ? "navy" : "outline"} onClick={() => { setTab("assigned"); setDrillLabel(""); setFrom(""); setTo(""); setSelected([]); loadLeads(slug, "assigned"); }}>
           Assigned
         </Button>
         <Button variant={tab === "history" ? "navy" : "outline"} onClick={() => { setTab("history"); loadLog(); }}>
@@ -242,6 +358,26 @@ export default function AssignmentPage() {
 
       {(tab === "unassigned" || tab === "assigned") && (
         <>
+          {drillLabel ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-electric-50 px-4 py-3 text-sm font-semibold text-navy">
+              <span>{drillLabel} · {count} shown</span>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setDrillLabel("");
+                  setFrom("");
+                  setTo("");
+                  setPerson("");
+                  setSlug("");
+                  setTab("unassigned");
+                  loadLeads("", "unassigned", "", "", "", false);
+                }}
+              >
+                Clear
+              </Button>
+            </div>
+          ) : null}
           <form onSubmit={assign} className="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-4 shadow-card">
             <div>
               <Label>Category</Label>
@@ -298,13 +434,14 @@ export default function AssignmentPage() {
                   <th className="px-4 py-3">Customer</th>
                   <th className="px-4 py-3">Category</th>
                   <th className="px-4 py-3">City</th>
+                  {tab === "assigned" ? <th className="px-4 py-3">Assigned to</th> : null}
                   <th className="px-4 py-3">Added</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={tab === "assigned" ? 7 : 6} className="px-4 py-10 text-center text-slate-500">
                       No leads in this filter.
                     </td>
                   </tr>
@@ -328,6 +465,7 @@ export default function AssignmentPage() {
                     <td className="px-4 py-2">{l.company_name}</td>
                     <td className="px-4 py-2">{l.category_name}</td>
                     <td className="px-4 py-2">{l.city}</td>
+                    {tab === "assigned" ? <td className="px-4 py-2">{l.assigned_to_name || "—"}</td> : null}
                     <td className="px-4 py-2">{formatDate(l.created_at)}</td>
                   </tr>
                 ))}
@@ -390,9 +528,16 @@ export default function AssignmentPage() {
           {(log?.by_person || []).length > 0 && (
             <div className="flex flex-wrap gap-2">
               {(log?.by_person || []).map((p) => (
-                <Badge key={String(p.assigned_to_id)} tone="blue">
-                  {p.assigned_to}: {p.count}
-                </Badge>
+                <button
+                  key={String(p.assigned_to_id)}
+                  type="button"
+                  onClick={() => showHistoryPerson(p.assigned_to_id, p.assigned_to, p.count)}
+                  className="rounded-full focus:outline-none focus:ring-2 focus:ring-electric"
+                >
+                  <Badge tone="blue" className="cursor-pointer hover:ring-2 hover:ring-electric/40">
+                    {p.assigned_to}: {p.count}
+                  </Badge>
+                </button>
               ))}
             </div>
           )}
@@ -416,11 +561,19 @@ export default function AssignmentPage() {
                   </tr>
                 )}
                 {(log?.summary || []).map((r, i) => (
-                  <tr key={`${r.date}-${r.assigned_to_id}-${r.assigned_by_id}-${i}`} className="border-t">
+                  <tr
+                    key={`${r.date}-${r.assigned_to_id}-${r.assigned_by_id}-${i}`}
+                    className="cursor-pointer border-t hover:bg-slate-50"
+                    onClick={() => showHistoryPerson(r.assigned_to_id, r.assigned_to, r.count, r.date)}
+                  >
                     <td className="px-4 py-2 font-semibold">{formatDate(r.date)}</td>
                     <td className="px-4 py-2">
                       {r.assigned_to_id ? (
-                        <Link className="text-electric" href={`/crm/sales-team/${r.assigned_to_id}`}>
+                        <Link
+                          className="text-electric"
+                          href={`/crm/sales-team/${r.assigned_to_id}`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           {r.assigned_to}
                         </Link>
                       ) : (
@@ -428,7 +581,7 @@ export default function AssignmentPage() {
                       )}
                     </td>
                     <td className="px-4 py-2">{r.assigned_by}</td>
-                    <td className="px-4 py-2 font-extrabold text-navy">{r.count}</td>
+                    <td className="px-4 py-2 font-extrabold text-navy underline decoration-dotted">{r.count}</td>
                   </tr>
                 ))}
               </tbody>
