@@ -61,14 +61,18 @@ export function LeadForm({ initial, onSaved }: Props) {
     [categories, form.category]
   );
   const slug = selected?.slug || "";
-  const isCounselling = slug === "counselling";
 
   useEffect(() => {
     if (!selected) {
       setFields([]);
       return;
     }
-    api<{ fields: CrmField[] }>(`/api/erp/leads/schema/?category=${selected.slug}`).then((d) => setFields(d.fields || []));
+    api<{ fields: CrmField[] }>(`/api/erp/leads/schema/?category=${selected.slug}`)
+      .then((d) => setFields(d.fields || []))
+      .catch((err) => {
+        setFields([]);
+        toast.error(err instanceof Error ? err.message : "Could not load category fields");
+      });
   }, [selected?.slug]);
 
   function set(key: string, value: string) {
@@ -96,6 +100,15 @@ export function LeadForm({ initial, onSaved }: Props) {
     fields.forEach((f) => {
       if (form[f.key] != null) category_data[f.key] = form[f.key];
     });
+    if (slug === "counselling" && !category_data.student_city && form.city) {
+      category_data.student_city = form.city;
+    }
+    const missing = fields.filter((f) => f.required && !String(category_data[f.key] || "").trim());
+    if (missing.length) {
+      toast.error(`Required: ${missing.map((f) => f.label).join(", ")}`);
+      setSaving(false);
+      return;
+    }
     const body = {
       company_name: form.company_name,
       contact_person: form.contact_person,
@@ -175,8 +188,8 @@ export function LeadForm({ initial, onSaved }: Props) {
             </ul>
           </div>
         )}
-        <div><Label>{isCounselling ? "Student / Customer Name *" : "Company / Customer Name *"}</Label><Input value={form.company_name} onChange={(e) => set("company_name", e.target.value)} required /></div>
-        <div><Label>{isCounselling ? "Parent / Guardian *" : "Contact Person *"}</Label><Input value={form.contact_person} onChange={(e) => set("contact_person", e.target.value)} required /></div>
+        <div><Label>Company / Customer Name *</Label><Input value={form.company_name} onChange={(e) => set("company_name", e.target.value)} required /></div>
+        <div><Label>Contact Person *</Label><Input value={form.contact_person} onChange={(e) => set("contact_person", e.target.value)} required /></div>
         <div>
           <Label>Mobile *</Label>
           <Input value={form.mobile} onChange={(e) => set("mobile", e.target.value)} onBlur={() => checkDuplicates()} required />
@@ -194,10 +207,10 @@ export function LeadForm({ initial, onSaved }: Props) {
         </div>
         <div><Label>Pincode</Label><Input value={form.pincode} onChange={(e) => set("pincode", e.target.value)} /></div>
         <div className="md:col-span-3"><Label>Complete Address</Label><Textarea value={form.address} onChange={(e) => set("address", e.target.value)} /></div>
-        <div><Label>Lead Type</Label><Input value={form.lead_type} onChange={(e) => set("lead_type", e.target.value)} placeholder={slug === "scooter" ? "Dealer / Retail" : ""} /></div>
-        <div><Label>{isCounselling ? "Course" : slug === "battery" ? "Battery type / application" : slug === "cell" ? "Cell type / brand" : slug === "scooter" ? "Interested model" : "Product Interest"}</Label><Input value={form.product_interest} onChange={(e) => set("product_interest", e.target.value)} /></div>
-        {!isCounselling && <div><Label>Quantity Required</Label><Input value={form.quantity_required} onChange={(e) => set("quantity_required", e.target.value)} /></div>}
-        <div><Label>{isCounselling ? "Admission session / budget" : "Expected Budget"}</Label><Input value={form.expected_budget} onChange={(e) => set("expected_budget", e.target.value)} /></div>
+        <div><Label>Lead Type</Label><Input value={form.lead_type} onChange={(e) => set("lead_type", e.target.value)} /></div>
+        <div><Label>Product Interest</Label><Input value={form.product_interest} onChange={(e) => set("product_interest", e.target.value)} /></div>
+        <div><Label>Quantity Required</Label><Input value={form.quantity_required} onChange={(e) => set("quantity_required", e.target.value)} /></div>
+        <div><Label>Expected Budget</Label><Input value={form.expected_budget} onChange={(e) => set("expected_budget", e.target.value)} /></div>
         <div>
           <Label>Priority</Label>
           <Select value={form.heat} onChange={(e) => set("heat", e.target.value)}>
@@ -225,16 +238,16 @@ export function LeadForm({ initial, onSaved }: Props) {
           <h3 className="md:col-span-3 text-sm font-extrabold text-navy dark:text-white">{selected.name} details</h3>
           {fields.map((f) => (
             <div key={f.key} className={f.type === "textarea" ? "md:col-span-3" : ""}>
-              <Label>{f.label}</Label>
+              <Label>{f.label}{f.required ? " *" : ""}</Label>
               {f.type === "select" ? (
-                <Select value={form[f.key] || ""} onChange={(e) => set(f.key, e.target.value)}>
+                <Select value={form[f.key] || ""} onChange={(e) => set(f.key, e.target.value)} required={!!f.required}>
                   <option value="">Select</option>
                   {(f.options || []).map((o) => <option key={o}>{o}</option>)}
                 </Select>
               ) : f.type === "textarea" ? (
-                <Textarea value={form[f.key] || ""} onChange={(e) => set(f.key, e.target.value)} />
+                <Textarea value={form[f.key] || ""} onChange={(e) => set(f.key, e.target.value)} required={!!f.required} />
               ) : (
-                <Input type={f.type === "date" ? "date" : "text"} value={form[f.key] || ""} onChange={(e) => set(f.key, e.target.value)} />
+                <Input type={f.type === "date" ? "date" : "text"} value={form[f.key] || ""} onChange={(e) => set(f.key, e.target.value)} required={!!f.required} />
               )}
             </div>
           ))}

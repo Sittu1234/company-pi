@@ -320,7 +320,11 @@ export default function BulkAddPage() {
               <option value="create_new">Import as new (admin)</option>
             </Select>
             <Button type="button" variant="outline" onClick={() => {
-              const slug = cats.find((c) => String(c.id) === category)?.slug || "scooter";
+              const slug = cats.find((c) => String(c.id) === category)?.slug;
+              if (!slug) {
+                toast.error("Select a product category first");
+                return;
+              }
               downloadFile(`/api/erp/leads/import_template/?category=${slug}`, `${slug}-leads-template.xlsx`);
             }}>Download template</Button>
             <Button type="button" onClick={previewFile} disabled={busy}>Preview</Button>

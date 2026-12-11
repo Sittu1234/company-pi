@@ -81,17 +81,19 @@ export default function EmployeeProfilePage() {
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          ["Assigned", k.assigned],
-          ["Hot / Warm / Cold", `${k.hot} / ${k.warm} / ${k.cold}`],
-          ["Calls logged", k.total_calls],
-          ["Connected", k.connected_calls],
+          ["Assigned (history)", k.assigned],
+          ["Current workload", k.current_assigned ?? "—"],
+          ["Won / Lost", `${k.converted} / ${k.lost}`],
+          ["Calls / connected", `${k.total_calls} / ${k.connected_calls}`],
+          ["Interested / callback", `${k.interested_calls ?? 0} / ${k.callback_calls ?? 0}`],
           ["Duration (logged only)", formatCallDuration(k.call_duration_seconds)],
-          ["Converted", k.converted],
-          ["Lost", k.lost],
-          ["Conversion", `${k.conversion_rate}%`],
-          ["Revenue", formatINR(k.revenue)],
-          ["Target achievement", `${k.target_achievement}%`],
-          ["Overdue follow-ups", k.overdue_followups],
+          ["Follow-ups done / overdue", `${k.completed_followups ?? 0} / ${k.overdue_followups}`],
+          ["Actual sales", formatINR(k.actual_revenue ?? 0)],
+          ["Collections", formatINR(k.collections ?? 0)],
+          ["Outstanding", formatINR(k.outstanding ?? 0)],
+          ["Expected budget (CRM)", formatINR(k.expected_budget_total ?? 0)],
+          ["KPI achievement", `${k.lead_achievement ?? "N/A"} / ${k.call_achievement ?? "N/A"} / ${k.followup_achievement ?? "N/A"} / ${k.revenue_achievement ?? "N/A"}`],
+          ["Combined KPI", k.target_achievement == null ? "N/A" : `${k.target_achievement}%`],
         ].map(([label, value]) => (
           <div key={String(label)} className="stat-card">
             <p className="text-xs uppercase text-slate-500">{label}</p>

@@ -22,11 +22,11 @@ import { Input } from "@/components/ui/input";
 import { CategoryFilter } from "@/components/crm/category-filter";
 import { ChartFrame, EmptyState, PageHeader, Panel, StatCard } from "@/components/ui/page";
 import { api } from "@/lib/api";
-import { BusinessCategory, CrmDashboard, FollowUpRow, canImportLeads } from "@/lib/crm";
+import { BusinessCategory, CrmDashboard, FollowUpRow, SalesPerfRow, canImportLeads, formatAchievement } from "@/lib/crm";
 import { getStoredUser } from "@/lib/auth";
 import { Paginated } from "@/lib/types";
 import type { Lead } from "@/lib/enterprise";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, formatINR } from "@/lib/utils";
 
 const COLORS = ["#173B65", "#2563EB", "#16A34A", "#D97706", "#DC2626", "#64748B"];
 
@@ -79,15 +79,22 @@ export default function CrmDashboardPage() {
   const [recent, setRecent] = useState<Lead[]>([]);
   const [upcoming, setUpcoming] = useState<FollowUpRow[]>([]);
   const [overdue, setOverdue] = useState<FollowUpRow[]>([]);
-  const role = getStoredUser()?.role;
+  const [perf, setPerf] = useState<{ totals?: Record<string, number | string>; results?: SalesPerfRow[] } | null>(null);
+  const me = getStoredUser();
+  const role = me?.role;
+  const personal = role === "sales" || role === "counselling";
 
   function load(next = slug, from = dateFrom, to = dateTo) {
     const p = new URLSearchParams();
     if (next && next !== "all") p.set("category_slug", next);
     if (from) p.set("date_from", from);
     if (to) p.set("date_to", to);
+    if (personal && me?.id) p.set("employee_id", String(me.id));
     const q = p.toString() ? `?${p}` : "";
     api<CrmDashboard>(`/api/erp/leads/dashboard/${q}`).then(setData).catch(() => setData(null));
+    api<{ totals?: Record<string, number | string>; results?: SalesPerfRow[] }>(`/api/erp/sales-teams/performance/${q}`)
+      .then(setPerf)
+      .catch(() => setPerf(null));
   }
 
   useEffect(() => {
@@ -102,18 +109,22 @@ export default function CrmDashboardPage() {
     ? [
         ["Total Leads", data.total],
         ["New Leads", data.new],
-        ["Hot Leads", data.hot],
-        ["Follow-ups Due", data.followups_due],
-        ["Converted", data.converted],
+        ["Contacted", data.contacted],
+        ["Interested", data.interested],
+        ["Follow-ups", data.followups ?? data.followups_due],
+        ["Won", data.won ?? data.converted],
         ["Lost", data.lost],
+        ["Conversion %", `${data.conversion_rate ?? 0}%`],
       ]
     : [];
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="CRM Dashboard"
-        description="Executive view of Kalpna Traders leads, conversion and follow-ups."
+        title={personal ? "My performance" : "CRM Dashboard"}
+        description={personal
+          ? "Your assigned leads, logged calls, follow-ups and attributed tax-invoice sales."
+          : "Company KPIs from assignment history, logged calls, follow-ups and posted tax invoices. Expected budget is not actual revenue."}
         actions={
           <>
             <Button type="button" variant="outline" onClick={() => load()}>Refresh</Button>
@@ -157,12 +168,67 @@ export default function CrmDashboardPage() {
           </>
         )}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map(([label, value]) => (
           <StatCard key={String(label)} label={String(label)} value={value} />
         ))}
       </div>
       <p className="text-xs text-muted">Today {data?.today ?? 0} · This week {data?.week ?? 0} · This month {data?.month ?? 0} · Conversion {data?.conversion_rate ?? 0}%</p>
+      {perf?.totals && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Assigned (history)" value={perf.totals.assigned ?? 0} />
+          <StatCard label="Calls / connected" value={`${perf.totals.total_calls ?? 0} / ${perf.totals.connected_calls ?? 0}`} />
+          <StatCard label="Follow-ups done / overdue" value={`${perf.totals.completed_followups ?? 0} / ${perf.totals.overdue_followups ?? 0}`} />
+          <StatCard label="Actual sales (excl. GST)" value={formatINR(Number(perf.totals.actual_revenue ?? 0))} />
+          <StatCard label="Collections" value={formatINR(Number(perf.totals.collections ?? 0))} />
+          <StatCard label="Outstanding" value={formatINR(Number(perf.totals.outstanding ?? 0))} />
+          <StatCard label="Unattributed invoices" value={`${perf.totals.unattributed_invoices ?? 0} · ${formatINR(Number(perf.totals.unattributed_sales ?? 0))}`} />
+          <StatCard label="Expected budget (CRM only)" value={formatINR(Number(perf.totals.expected_budget_total ?? 0))} />
+        </div>
+      )}
+      {personal && (perf?.results || [])[0] && (
+        <Panel title="My KPI achievement">
+          {(() => {
+            const r = perf!.results![0];
+            return (
+              <p className="text-sm">
+                Leads {formatAchievement(r.lead_achievement)} · Calls {formatAchievement(r.call_achievement)} · Follow-ups {formatAchievement(r.followup_achievement)} · Revenue {formatAchievement(r.revenue_achievement)}
+                <span className="block text-xs text-muted mt-1">{r.combined_formula || "Set monthly targets to see combined achievement. Zero target is N/A, not 100%."}</span>
+              </p>
+            );
+          })()}
+        </Panel>
+      )}
+      {(data?.category_kpis || []).length > 0 && (
+        <Panel title="Category-wise performance">
+          <div className="table-wrap">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                <tr>
+                  {["Category", "Total", "New", "Contacted", "Interested", "Follow-ups", "Won", "Lost", "Conv %"].map((h) => (
+                    <th key={h} className="px-3 py-2 text-left">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data?.category_kpis?.map((r) => (
+                  <tr key={r.slug} className="border-t">
+                    <td className="px-3 py-2 font-semibold">{r.name}</td>
+                    <td className="px-3 py-2">{r.total}</td>
+                    <td className="px-3 py-2">{r.new}</td>
+                    <td className="px-3 py-2">{r.contacted}</td>
+                    <td className="px-3 py-2">{r.interested}</td>
+                    <td className="px-3 py-2">{r.followups}</td>
+                    <td className="px-3 py-2">{r.won}</td>
+                    <td className="px-3 py-2">{r.lost}</td>
+                    <td className="px-3 py-2 font-bold">{r.conversion_rate}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <ChartFrame title="Lead generation trend">
           <ResponsiveContainer width="100%" height="100%">

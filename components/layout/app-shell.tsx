@@ -39,7 +39,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { clearSession, getStoredUser, isDealer } from "@/lib/auth";
+import { clearSession, getStoredUser, homePath, isDealer } from "@/lib/auth";
+import { canAccessCrmPath } from "@/lib/crm";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { User } from "@/lib/types";
@@ -211,6 +212,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const saved = localStorage.getItem("spars_sidebar");
     if (saved === "1") setCollapsed(true);
   }, [router]);
+
+  useEffect(() => {
+    if (!user) return;
+    if (pathname.startsWith("/crm") && !canAccessCrmPath(pathname, user.role)) {
+      router.replace(homePath(user.role));
+    }
+  }, [user, pathname, router]);
 
   useEffect(() => {
     if (!user) return;

@@ -85,8 +85,24 @@ export type CrmDashboard = {
   week: number;
   month: number;
   conversion_rate: number;
+  followups?: number;
+  won?: number;
   by_category: { category__name: string | null; category__slug: string | null; count: number }[];
+  category_kpis?: {
+    slug: string;
+    name: string;
+    total: number;
+    new: number;
+    contacted: number;
+    interested: number;
+    followups: number;
+    won: number;
+    converted: number;
+    lost: number;
+    conversion_rate: number;
+  }[];
   by_source: { source: string; count: number }[];
+  source_kpis?: { source: string; total: number; won: number; conversion_rate: number }[];
   by_campaign: { campaign_name: string; count: number }[];
   sales_performance: { assigned_to__id: number; assigned_to__name: string; total: number; converted: number }[];
   marketing_performance: { created_by__id: number; created_by__name: string; total: number; converted: number }[];
@@ -112,6 +128,37 @@ export type FollowUpRow = {
 };
 
 export const CRM_ROLES = ["admin", "md", "sales", "manager", "digital_marketing", "counselling"];
+
+/** Longest-prefix match. Keep in sync with CRM Workspace + CRM Settings nav roles. */
+export const CRM_PAGE_ROLES: { prefix: string; roles: string[] }[] = [
+  { prefix: "/crm/settings", roles: ["admin"] },
+  { prefix: "/crm/leads/new", roles: ["admin", "sales", "manager", "digital_marketing", "counselling"] },
+  { prefix: "/crm/leads", roles: CRM_ROLES },
+  { prefix: "/crm/upload", roles: ["admin", "manager", "digital_marketing", "sales", "counselling"] },
+  { prefix: "/crm/imports", roles: ["admin", "manager", "digital_marketing", "sales", "counselling"] },
+  { prefix: "/crm/pipeline", roles: ["admin", "md", "sales", "manager", "counselling"] },
+  { prefix: "/crm/followups", roles: ["admin", "md", "sales", "manager", "counselling"] },
+  { prefix: "/crm/assignment", roles: ["admin", "manager"] },
+  { prefix: "/crm/sales-team", roles: ["admin", "md", "manager", "sales", "counselling"] },
+  { prefix: "/crm/hot-leads", roles: ["admin", "md", "manager", "sales", "counselling"] },
+  { prefix: "/crm/calling", roles: ["admin", "md", "manager", "sales", "counselling"] },
+  { prefix: "/crm/targets", roles: ["admin", "md", "manager"] },
+  { prefix: "/crm/campaigns", roles: ["admin", "md", "manager", "digital_marketing"] },
+  { prefix: "/crm/marketing", roles: ["admin", "md", "manager", "digital_marketing"] },
+  { prefix: "/crm/reports", roles: ["admin", "md", "manager", "sales"] },
+  { prefix: "/crm/lost", roles: CRM_ROLES },
+  { prefix: "/crm", roles: CRM_ROLES },
+];
+
+export function canAccessCrmPath(pathname: string, role?: string) {
+  if (!pathname.startsWith("/crm")) return true;
+  if (!role || !CRM_ROLES.includes(role)) return false;
+  const match = [...CRM_PAGE_ROLES]
+    .sort((a, b) => b.prefix.length - a.prefix.length)
+    .find((r) => pathname === r.prefix || pathname.startsWith(`${r.prefix}/`));
+  if (!match) return CRM_ROLES.includes(role);
+  return match.roles.includes(role);
+}
 
 export const statusTone: Record<string, "slate" | "blue" | "green" | "amber" | "rose" | "navy"> = {
   new: "blue",
@@ -153,13 +200,17 @@ export type SalesPerfRow = {
   role: string;
   department: string;
   assigned: number;
+  current_assigned?: number;
   new: number;
   contacted: number;
   interested: number;
+  negotiation?: number;
+  pending?: number;
   hot: number;
   warm: number;
   cold: number;
   followups: number;
+  completed_followups?: number;
   pending_followups: number;
   overdue_followups: number;
   converted: number;
@@ -167,16 +218,49 @@ export type SalesPerfRow = {
   total_calls: number;
   connected_calls: number;
   not_connected_calls: number;
-  call_duration_seconds: number;
+  interested_calls?: number;
+  callback_calls?: number;
+  call_duration_seconds: number | null;
+  avg_duration_seconds?: number | null;
   conversion_rate: number;
+  by_category?: Record<string, {
+    assigned: number;
+    won: number;
+    lost: number;
+    conversion_rate: number;
+    total_calls?: number;
+    connected_calls?: number;
+    followups?: number;
+    actual_revenue?: number;
+    collections?: number;
+  }>;
+  expected_budget_total?: number;
+  actual_revenue?: number;
+  collections?: number;
+  outstanding?: number;
+  revenue_is_actual?: boolean;
+  revenue_label?: string;
   revenue: number;
   lead_target: number;
+  call_target?: number;
   conversion_target: number;
   revenue_target: number;
-  target_achievement: number;
-  overall_score?: number;
+  collection_target?: number;
+  followup_target?: number;
+  lead_achievement?: number | null;
+  call_achievement?: number | null;
+  followup_achievement?: number | null;
+  revenue_achievement?: number | null;
+  target_achievement: number | null;
+  combined_formula?: string;
+  overall_score?: number | null;
   rank_overall?: number;
 };
+
+export function formatAchievement(value?: number | null) {
+  if (value == null) return "N/A";
+  return `${value}%`;
+}
 
 export const CALL_TYPES = [
   ["outgoing", "Outgoing"],

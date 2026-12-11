@@ -15,10 +15,16 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { CategoryFilter } from "@/components/crm/category-filter";
 import { api, downloadFile } from "@/lib/api";
-import { BusinessCategory, SalesPerfRow, formatCallDuration } from "@/lib/crm";
+import { getStoredUser } from "@/lib/auth";
+import { BusinessCategory, SalesPerfRow, formatAchievement, formatCallDuration } from "@/lib/crm";
 import { formatINR } from "@/lib/utils";
 
-type Payload = { totals?: Record<string, number>; results?: SalesPerfRow[] };
+type Payload = {
+  totals?: Record<string, number | string>;
+  results?: SalesPerfRow[];
+  best_performers?: { id: number; name: string; achievement: number }[];
+  below_target?: { id: number; name: string; achievement: number }[];
+};
 
 function iso(d: Date) {
   return d.toLocaleDateString("en-CA");
@@ -32,11 +38,15 @@ export default function SalesTeamPage() {
   const [to, setTo] = useState("");
   const [ordering, setOrdering] = useState("-overall_score");
   const [rows, setRows] = useState<SalesPerfRow[]>([]);
-  const [totals, setTotals] = useState<Record<string, number>>({});
+  const [totals, setTotals] = useState<Record<string, number | string>>({});
   const [board, setBoard] = useState<SalesPerfRow[]>([]);
+  const [best, setBest] = useState<{ id: number; name: string; achievement: number }[]>([]);
+  const [below, setBelow] = useState<{ id: number; name: string; achievement: number }[]>([]);
 
   function qs() {
     const p = new URLSearchParams();
+    const me = getStoredUser();
+    if (me && (me.role === "sales" || me.role === "counselling")) p.set("employee_id", String(me.id));
     if (slug !== "all") p.set("category_slug", slug);
     if (search) p.set("search", search);
     if (from) p.set("date_from", from);
@@ -54,9 +64,13 @@ export default function SalesTeamPage() {
         if (Array.isArray(d)) {
           setRows(d as unknown as SalesPerfRow[]);
           setTotals({});
+          setBest([]);
+          setBelow([]);
         } else {
           setRows(d.results || []);
           setTotals(d.totals || {});
+          setBest(d.best_performers || []);
+          setBelow(d.below_target || []);
         }
       })
       .catch(() => { setRows([]); setTotals({}); });
@@ -70,12 +84,17 @@ export default function SalesTeamPage() {
 
   const kpis: [string, string | number][] = [
     ["Assigned leads", totals.assigned ?? rows.reduce((s, r) => s + (r.assigned || 0), 0)],
-    ["Hot leads", totals.hot ?? 0],
-    ["Converted", totals.converted ?? 0],
+    ["Won deals", totals.converted ?? 0],
     ["Calls logged", totals.total_calls ?? 0],
-    ["Connected", totals.connected_calls ?? 0],
+    ["Connected calls", totals.connected_calls ?? 0],
+    ["Follow-ups completed", totals.completed_followups ?? 0],
+    ["Pending follow-ups", totals.pending_followups ?? 0],
     ["Overdue follow-ups", totals.overdue_followups ?? 0],
-    ["Revenue (from lead budget)", formatINR(totals.revenue ?? 0)],
+    ["Actual sales (excl. GST)", formatINR(Number(totals.actual_revenue ?? totals.revenue ?? 0))],
+    ["Collections", formatINR(Number(totals.collections ?? 0))],
+    ["Outstanding", formatINR(Number(totals.outstanding ?? 0))],
+    ["Unattributed sales", formatINR(Number(totals.unattributed_sales ?? 0))],
+    ["Expected budget (CRM only)", formatINR(Number(totals.expected_budget_total ?? 0))],
   ];
 
   return (
@@ -84,10 +103,11 @@ export default function SalesTeamPage() {
         <div>
           <h1 className="text-[22px] font-bold text-ink">Sales Team Performance</h1>
           <p className="mt-1 text-sm text-muted">
-            Real lead, follow-up and logged-call metrics. Call duration only appears when an employee records it.
+            Shared sales team KPIs from assignment history, logged calls, follow-ups and posted tax invoices. Duration is blank unless entered. Expected budget is not actual revenue.
           </p>
         </div>
         <div className="flex gap-2">
+          <Link href="/crm/assignment"><Button variant="outline">Assignment history</Button></Link>
           <Link href="/crm/hot-leads"><Button variant="outline">Hot leads</Button></Link>
           <Link href="/crm/calling"><Button variant="outline">Calling</Button></Link>
           <Link href="/crm/targets"><Button variant="outline">Targets</Button></Link>
@@ -123,6 +143,22 @@ export default function SalesTeamPage() {
           </div>
         ))}
       </div>
+      {(best.length > 0 || below.length > 0) && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-2xl bg-white p-4 shadow-card dark:bg-slate-900">
+            <h3 className="mb-2 text-sm font-bold">Best performing (combined KPI)</h3>
+            {best.length === 0 ? <p className="text-sm text-slate-500">Set monthly targets to rank employees.</p> : (
+              <ul className="text-sm">{best.map((b) => <li key={b.id} className="flex justify-between py-1"><Link className="text-electric" href={`/crm/sales-team/${b.id}`}>{b.name}</Link><span>{b.achievement}%</span></li>)}</ul>
+            )}
+          </div>
+          <div className="rounded-2xl bg-white p-4 shadow-card dark:bg-slate-900">
+            <h3 className="mb-2 text-sm font-bold">Below target</h3>
+            {below.length === 0 ? <p className="text-sm text-slate-500">No one below 100% in this period, or no targets set.</p> : (
+              <ul className="text-sm">{below.map((b) => <li key={b.id} className="flex justify-between py-1"><Link className="text-electric" href={`/crm/sales-team/${b.id}`}>{b.name}</Link><span>{b.achievement}%</span></li>)}</ul>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-2xl bg-white p-4 shadow-card dark:bg-slate-900">
@@ -166,34 +202,35 @@ export default function SalesTeamPage() {
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500">
             <tr>
-              {["Employee", "ID", "Dept", "Assigned", "Contacted", "Hot", "Warm", "Cold", "Calls", "Connected", "Follow-ups", "Won", "Lost", "Rate", "Revenue", "Target %"].map((h) => (
+              {["Employee", "Assigned", "Won", "Lost", "Calls", "Connected", "Follow-ups done", "Overdue", "Actual sales", "Collections", "Rev. target", "Achievement"].map((h) => (
                 <th key={h} className="px-3 py-3 text-left">{h}</th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={16} className="px-4 py-8 text-center text-slate-500">No employees in this view, or backend not updated yet.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={12} className="px-4 py-8 text-center text-slate-500">No employees in this view, or backend not updated yet.</td></tr>}
             {rows.map((r) => (
               <tr key={r.employee_id_pk} className="border-t">
                 <td className="px-3 py-2 font-semibold">
                   <Link className="text-electric" href={`/crm/sales-team/${r.employee_id_pk}`}>{r.name}</Link>
-                  <div className="text-xs capitalize text-slate-500">{(r.role || "").replace("_", " ")}</div>
+                  <div className="text-xs capitalize text-slate-500">{(r.role || "").replace("_", " ")} · {r.employee_id}</div>
+                  <div className="text-[10px] text-slate-400">
+                    Scooter {r.by_category?.scooter?.assigned ?? 0} · Battery {r.by_category?.battery?.assigned ?? 0} · Cells {r.by_category?.cell?.assigned ?? 0} · Spares {r.by_category?.spare_parts?.assigned ?? 0} · Counselling {r.by_category?.counselling?.assigned ?? 0}
+                  </div>
                 </td>
-                <td className="px-3 py-2 font-mono text-xs">{r.employee_id}</td>
-                <td className="px-3 py-2">{r.department || "—"}</td>
                 <td className="px-3 py-2">{r.assigned}</td>
-                <td className="px-3 py-2">{r.contacted}</td>
-                <td className="px-3 py-2">{r.hot}</td>
-                <td className="px-3 py-2">{r.warm}</td>
-                <td className="px-3 py-2">{r.cold}</td>
-                <td className="px-3 py-2">{r.total_calls}</td>
-                <td className="px-3 py-2">{r.connected_calls}<div className="text-[10px] text-slate-400">{formatCallDuration(r.call_duration_seconds)}</div></td>
-                <td className="px-3 py-2">{r.followups}<div className="text-[10px] text-rose-500">{r.overdue_followups} overdue</div></td>
                 <td className="px-3 py-2">{r.converted}</td>
                 <td className="px-3 py-2">{r.lost}</td>
-                <td className="px-3 py-2 font-bold">{r.conversion_rate}%</td>
-                <td className="px-3 py-2">{formatINR(r.revenue)}</td>
-                <td className="px-3 py-2">{r.target_achievement}%</td>
+                <td className="px-3 py-2">{r.total_calls}</td>
+                <td className="px-3 py-2">{r.connected_calls}<div className="text-[10px] text-slate-400">{formatCallDuration(r.call_duration_seconds)}</div></td>
+                <td className="px-3 py-2">{r.completed_followups ?? 0}</td>
+                <td className="px-3 py-2">{r.overdue_followups}</td>
+                <td className="px-3 py-2">{formatINR(r.actual_revenue ?? 0)}<div className="text-[10px] text-slate-400">{r.revenue_label}</div></td>
+                <td className="px-3 py-2">{formatINR(r.collections ?? 0)}</td>
+                <td className="px-3 py-2">{formatINR(r.revenue_target)}</td>
+                <td className="px-3 py-2 font-bold">{formatAchievement(r.target_achievement)}
+                  <div className="text-[10px] font-normal text-slate-400">L {formatAchievement(r.lead_achievement)} · C {formatAchievement(r.call_achievement)} · F {formatAchievement(r.followup_achievement)} · R {formatAchievement(r.revenue_achievement)}</div>
+                </td>
               </tr>
             ))}
           </tbody>

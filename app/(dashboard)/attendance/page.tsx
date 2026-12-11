@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/card";
 import { GpsMap } from "@/components/attendance/gps-map";
+import { AttendanceProductivityTab } from "@/components/attendance/productivity-tab";
 import { api, downloadFile } from "@/lib/api";
 import { captureGps, formatMinutes, kolkataDate, loadLocalAttendanceRules, processFromTimes, readPunch, saveLocalAttendanceRules, writePunch, type DayProcess } from "@/lib/attendance";
 import { canConfigureAttendance, canReviewAttendance, getStoredUser } from "@/lib/auth";
@@ -182,9 +183,9 @@ export default function AttendancePage() {
   const role = user?.role;
   const isReviewer = canReviewAttendance(role);
   const isConfig = canConfigureAttendance(role);
-  const [tab, setTab] = useState<"today" | "roster" | "history" | "corrections" | "settings" | "reports">("today");
+  const [tab, setTab] = useState<"today" | "roster" | "history" | "corrections" | "settings" | "reports" | "productivity">("today");
   const [clock, setClock] = useState(new Date());
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(kolkataDate());
   const [busy, setBusy] = useState<string | null>(null);
   const [gpsPreview, setGpsPreview] = useState<{ lat: number; lng: number; acc: number } | null>(null);
   const [todayPayload, setTodayPayload] = useState<{
@@ -254,15 +255,101 @@ export default function AttendancePage() {
     if (data?.offices) setOffices(data.offices);
   }
 
-  function loadRoster() {
+  function countsFrom(rows: RosterRow[]) {
+    const counts: Record<string, number> = {
+      total: rows.length,
+      present: 0,
+      absent: 0,
+      leave: 0,
+      half_day: 0,
+      unmarked: 0,
+      full_day: 0,
+      in_progress: 0,
+      late: 0,
+      early: 0,
+    };
+    for (const r of rows) {
+      counts[r.status] = (counts[r.status] || 0) + 1;
+      const day = (r.process || processFromTimes(r.check_in, r.check_out, r.status)).day_type;
+      if (day === "full_day") counts.full_day += 1;
+      if (day === "in_progress") counts.in_progress += 1;
+      if (r.is_late) counts.late += 1;
+    }
+    return counts;
+  }
+
+  async function loadRoster() {
     const q = new URLSearchParams({ date });
     if (filters.role) q.set("role", filters.role);
     if (filters.status) q.set("status", filters.status);
     if (filters.office) q.set("office", filters.office);
     if (filters.employee) q.set("employee", filters.employee);
-    api<{ counts: Record<string, number>; rows: RosterRow[] }>(`/api/attendance/roster/?${q}`)
-      .then(setRoster)
-      .catch(() => setRoster(null));
+    const local = readPunch();
+    const me = getStoredUser();
+    try {
+      const d = await api<{ counts: Record<string, number>; rows: RosterRow[] }>(`/api/attendance/roster/?${q}`);
+      let rows = d.rows || [];
+      if (local?.checkIn && me?.id && local.date === date && !rows.some((r) => r.user === me.id && r.check_in)) {
+        rows = rows.map((r) =>
+          r.user === me.id
+            ? {
+                ...r,
+                check_in: r.check_in || local.checkIn,
+                check_out: r.check_out || local.checkOut || null,
+                status: r.status === "unmarked" ? "present" : r.status,
+                process: processFromTimes(r.check_in || local.checkIn, r.check_out || local.checkOut, "present"),
+              }
+            : r
+        );
+      }
+      setRoster({ counts: { ...countsFrom(rows), ...(d.counts || {}) }, rows });
+      return;
+    } catch {
+      /* fallback below */
+    }
+    try {
+      const users = await api<{ results?: { id: number; name: string; employee_id?: string; role: string }[] }>(`/api/auth/users/?page_size=200`);
+      const att = await api<{ results?: HistoryRow[] }>(`/api/attendance/?page_size=200&date=${date}`).catch(() => ({ results: [] as HistoryRow[] }));
+      const byUser: Record<number, HistoryRow> = {};
+      for (const r of att.results || []) {
+        if (String((r as HistoryRow & { date?: string }).date || date) === date) byUser[(r as HistoryRow & { user?: number }).user || 0] = r;
+      }
+      const rows: RosterRow[] = (users.results || [])
+        .filter((u) => u.role !== "dealer")
+        .filter((u) => !filters.role || u.role === filters.role)
+        .map((u) => {
+          const rec = byUser[u.id];
+          const check_in = rec?.check_in || (me?.id === u.id ? local?.checkIn || null : null);
+          const check_out = rec?.check_out || (me?.id === u.id ? local?.checkOut || null : null);
+          const status = rec?.status || (check_in ? "present" : "unmarked");
+          return {
+            id: rec?.id ?? null,
+            user: u.id,
+            user_name: u.name,
+            employee_id: u.employee_id || null,
+            user_role: u.role,
+            department: "",
+            date,
+            check_in,
+            midday_at: rec?.midday_at || null,
+            check_out,
+            morning_event: null,
+            midday_event: null,
+            evening_event: null,
+            working_minutes: rec?.working_minutes || 0,
+            is_late: Boolean(rec?.is_late),
+            late_minutes: rec?.late_minutes || 0,
+            missing_events: "",
+            gps_status: "",
+            status,
+            process: processFromTimes(check_in, check_out, status),
+            office_name: "",
+          };
+        });
+      setRoster({ counts: countsFrom(rows), rows });
+    } catch {
+      setRoster({ counts: countsFrom([]), rows: [] });
+    }
   }
 
   async function loadHistory() {
@@ -535,6 +622,7 @@ export default function AttendancePage() {
   const tabs: { id: typeof tab; label: string; show?: boolean }[] = [
     { id: "today", label: "My attendance" },
     { id: "roster", label: "Team dashboard", show: isReviewer },
+    { id: "productivity", label: "Productivity" },
     { id: "history", label: "History" },
     { id: "corrections", label: "Corrections" },
     { id: "reports", label: "Reports", show: isReviewer },
@@ -562,6 +650,8 @@ export default function AttendancePage() {
             </button>
           ))}
       </div>
+
+      {tab === "productivity" && <AttendanceProductivityTab />}
 
       {tab === "today" && (
         <>
@@ -733,6 +823,13 @@ export default function AttendancePage() {
                 </tr>
               </thead>
               <tbody>
+                {(roster?.rows || []).length === 0 && (
+                  <tr>
+                    <td colSpan={12} className="px-4 py-10 text-center text-slate-500">
+                      No employees loaded for this date. Open Team after backend deploy, or check Users list.
+                    </td>
+                  </tr>
+                )}
                 {(roster?.rows || []).map((r) => (
                   <tr key={r.user} className="border-t">
                     <td className="px-3 py-2 font-mono text-electric">{r.employee_id || "-"}</td>
@@ -765,7 +862,7 @@ export default function AttendancePage() {
                     </td>
                     <td className="px-3 py-2">{r.process?.working_label || formatMinutes(r.working_minutes)}</td>
                     <td className="px-3 py-2">
-                      <ProcessBadges process={r.process} />
+                      <ProcessBadges process={r.process || processFromTimes(r.check_in, r.check_out, r.status)} />
                     </td>
                     <td className="px-3 py-2">
                       <Badge tone={statusTone[r.status] || "slate"}>{r.status.replace("_", " ")}</Badge>
