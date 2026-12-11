@@ -8,6 +8,7 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/card";
 import { GpsMap } from "@/components/attendance/gps-map";
 import { AttendanceProductivityTab } from "@/components/attendance/productivity-tab";
+import { AttendanceMonthSheetTab } from "@/components/attendance/month-sheet-tab";
 import { api, downloadFile } from "@/lib/api";
 import { captureGps, formatMinutes, kolkataDate, loadLocalAttendanceRules, processFromTimes, readPunch, saveLocalAttendanceRules, writePunch, type DayProcess } from "@/lib/attendance";
 import { canConfigureAttendance, canReviewAttendance, getStoredUser } from "@/lib/auth";
@@ -183,7 +184,7 @@ export default function AttendancePage() {
   const role = user?.role;
   const isReviewer = canReviewAttendance(role);
   const isConfig = canConfigureAttendance(role);
-  const [tab, setTab] = useState<"today" | "roster" | "history" | "corrections" | "settings" | "reports" | "productivity">("today");
+  const [tab, setTab] = useState<"today" | "roster" | "history" | "corrections" | "settings" | "reports" | "productivity" | "sheet">("today");
   const [clock, setClock] = useState(new Date());
   const [date, setDate] = useState(kolkataDate());
   const [busy, setBusy] = useState<string | null>(null);
@@ -622,6 +623,7 @@ export default function AttendancePage() {
   const tabs: { id: typeof tab; label: string; show?: boolean }[] = [
     { id: "today", label: "My attendance" },
     { id: "roster", label: "Team dashboard", show: isReviewer },
+    { id: "sheet", label: "Attendance Sheet", show: isReviewer },
     { id: "productivity", label: "Productivity" },
     { id: "history", label: "History" },
     { id: "corrections", label: "Corrections" },
@@ -652,6 +654,7 @@ export default function AttendancePage() {
       </div>
 
       {tab === "productivity" && <AttendanceProductivityTab />}
+      {tab === "sheet" && isReviewer && <AttendanceMonthSheetTab />}
 
       {tab === "today" && (
         <>
