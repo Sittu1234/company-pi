@@ -262,13 +262,13 @@ export default function PipelinePage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-2 rounded-3xl border border-white/80 bg-white/80 p-3 shadow-card">
-        <div className="min-w-[160px] flex-1">
+        <div className="min-w-[180px] flex-1">
           <Label>Search</Label>
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, mobile or Lead ID" onKeyDown={(e) => e.key === "Enter" && load()} />
         </div>
-        <div>
+        <div className="w-40">
           <Label>Category</Label>
-          <Select value={slug} onChange={(e) => setSlug(e.target.value)} className="w-40">
+          <Select value={slug} onChange={(e) => setSlug(e.target.value)} className="w-full">
             <option value="all">All categories</option>
             {cats.filter((c) => c.is_active).map((c) => (
               <option key={c.id} value={c.slug}>{c.name}</option>
@@ -276,9 +276,9 @@ export default function PipelinePage() {
           </Select>
         </div>
         {canSeeTeam && scope === "all" && (
-          <div>
+          <div className="w-44">
             <Label>Employee</Label>
-            <Select value={assigned} onChange={(e) => setAssigned(e.target.value)} className="w-44">
+            <Select value={assigned} onChange={(e) => setAssigned(e.target.value)} className="w-full">
               <option value="">All employees</option>
               {team.map((u) => (
                 <option key={u.id} value={u.id}>{u.name}</option>
@@ -286,25 +286,27 @@ export default function PipelinePage() {
             </Select>
           </div>
         )}
-        <div>
+        <div className="w-32">
           <Label>Priority</Label>
-          <Select value={heat} onChange={(e) => setHeat(e.target.value)} className="w-32">
+          <Select value={heat} onChange={(e) => setHeat(e.target.value)} className="w-full">
             <option value="">All</option>
             {LEAD_HEATS.map(([v, l]) => (
               <option key={v} value={v}>{l}</option>
             ))}
           </Select>
         </div>
-        <div>
+        <div className="w-36">
           <Label>From</Label>
-          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-36" />
+          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-full" />
         </div>
-        <div>
+        <div className="w-36">
           <Label>To</Label>
-          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-36" />
+          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-full" />
         </div>
-        <Button type="button" onClick={() => load()}>Apply filters</Button>
-        <Button type="button" variant="outline" onClick={reset}>Reset</Button>
+        <div className="flex h-10 items-center gap-2">
+          <Button type="button" onClick={() => load()}>Apply filters</Button>
+          <Button type="button" variant="outline" onClick={reset}>Reset</Button>
+        </div>
       </div>
 
       <div className="w-full overflow-x-auto overscroll-x-contain pb-2">
@@ -318,7 +320,7 @@ export default function PipelinePage() {
               <section
                 key={status}
                 style={{ width: COL_W }}
-                className={`flex w-[300px] shrink-0 flex-col rounded-[22px] border-2 p-2.5 ${theme.col} ${isOver ? `ring-2 ${theme.ring}` : ""}`}
+                className={`flex min-h-[520px] w-[300px] shrink-0 flex-col rounded-[22px] border-2 p-2.5 ${theme.col} ${isOver ? `ring-2 ${theme.ring}` : ""}`}
                 onDragOver={(e) => { e.preventDefault(); setOver(status); }}
                 onDragLeave={() => setOver((v) => (v === status ? null : v))}
                 onDrop={(e) => {
@@ -332,7 +334,7 @@ export default function PipelinePage() {
                   <h2 className={`text-[14px] font-bold ${theme.head}`}>{label}</h2>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${theme.badge}`}>{n}</span>
                 </header>
-                <div className="max-h-[min(680px,calc(100vh-340px))] min-h-[220px] space-y-2.5 overflow-y-auto px-0.5">
+                <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-0.5">
                   {list.length === 0 && (
                     <p className="px-2 py-10 text-center text-xs text-slate-400">No leads in this stage</p>
                   )}

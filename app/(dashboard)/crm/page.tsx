@@ -141,7 +141,7 @@ export default function CrmDashboardPage() {
           load(v);
         }}
       />
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {PERIODS.map(([key, label]) => (
           <Button
             key={key}
@@ -181,7 +181,7 @@ export default function CrmDashboardPage() {
             "border-indigo-200 bg-indigo-50 text-indigo-900",
           ];
           return (
-            <div key={String(label)} className={`rounded-3xl border-2 px-4 py-3.5 shadow-card ${tones[i % tones.length]}`}>
+            <div key={String(label)} className={`flex min-h-[92px] flex-col justify-center rounded-3xl border-2 px-4 py-3.5 shadow-card ${tones[i % tones.length]}`}>
               <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">{String(label)}</p>
               <p className="mt-1 text-2xl font-extrabold">{value}</p>
             </div>

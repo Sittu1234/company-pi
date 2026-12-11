@@ -30,7 +30,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      className="rounded-full bg-white/90 p-2.5 text-slate-600 shadow-sm hover:bg-white dark:bg-slate-800 dark:text-slate-200"
+      className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow-sm hover:bg-white dark:bg-slate-800 dark:text-slate-200"
       title="Toggle theme"
     >
       {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}

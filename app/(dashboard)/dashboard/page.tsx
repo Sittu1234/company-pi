@@ -193,7 +193,12 @@ export default function DashboardPage() {
 
   const today = new Date();
   const calDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-  const dayNum = today.getDate();
+  const mondayOffset = (today.getDay() + 6) % 7;
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() - mondayOffset + i);
+    return d;
+  });
 
   const attRows = roster.slice(0, 6);
   const presentN = roster.filter((r) => r.status === "present" || r.check_in).length;
@@ -216,9 +221,9 @@ export default function DashboardPage() {
         })}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-12">
-        <section className="stat-card xl:col-span-4">
-          <div className="mb-3 flex items-center justify-between">
+      <div className="grid items-stretch gap-4 xl:grid-cols-12">
+        <section className="stat-card flex min-h-[380px] flex-col xl:col-span-4">
+          <div className="mb-3 flex h-7 items-center justify-between">
             <h2 className="text-sm font-bold text-navy">Attendance Report</h2>
             <Link href="/attendance" className="text-xs font-semibold text-electric">See All</Link>
           </div>
@@ -226,7 +231,7 @@ export default function DashboardPage() {
             <span className="rounded-full bg-rose-50 px-2 py-0.5 font-semibold text-rose-600">Absent {data?.absent_today ?? absentN}</span>
             <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">Present {data?.present_today ?? presentN}</span>
           </div>
-          <div className="space-y-2.5">
+          <div className="min-h-0 flex-1 space-y-2.5">
             {attRows.map((r) => (
               <div key={r.user} className="flex items-center gap-3">
                 <div className={`flex h-9 w-9 items-center justify-center rounded-full text-[11px] font-bold ${avatarTone(r.status)}`}>
@@ -245,12 +250,12 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        <section className="stat-card xl:col-span-4">
-          <div className="mb-3 flex items-center justify-between">
+        <section className="stat-card flex min-h-[380px] flex-col xl:col-span-4">
+          <div className="mb-3 flex h-7 items-center justify-between">
             <h2 className="text-sm font-bold text-navy">Tasks</h2>
             <Link href="/crm/followups" className="text-xs font-semibold text-electric">+ Add</Link>
           </div>
-          <div className="space-y-3">
+          <div className="min-h-0 flex-1 space-y-3">
             {followups.slice(0, 5).map((f) => (
               <div key={f.id} className="flex gap-3">
                 <span className={`mt-1 h-4 w-4 shrink-0 rounded-full border ${f.is_done ? "border-emerald-400 bg-emerald-400" : "border-slate-300"}`} />
@@ -267,8 +272,8 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        <section className="stat-card xl:col-span-4">
-          <div className="mb-3 flex items-center justify-between">
+        <section className="stat-card flex min-h-[380px] flex-col xl:col-span-4">
+          <div className="mb-3 flex h-7 items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-bold text-navy"><CalendarDays size={16} /> Schedule</h2>
             <Link href="/calendar" className="text-xs font-semibold text-electric">See All</Link>
           </div>
@@ -276,15 +281,14 @@ export default function DashboardPage() {
             {today.toLocaleString("en-IN", { month: "long", year: "numeric" })}
           </p>
           <div className="mt-2 grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-400">
-            {calDays.map((d) => <span key={d}>{d}</span>)}
+            {calDays.map((d) => <span key={d} className="flex h-5 items-center justify-center">{d}</span>)}
           </div>
-          <div className="mt-1 flex justify-center gap-1">
-            {[-2, -1, 0, 1, 2].map((off) => {
-              const n = dayNum + off;
-              const on = off === 0;
+          <div className="mt-1 grid grid-cols-7 gap-1">
+            {weekDays.map((d) => {
+              const on = d.toDateString() === today.toDateString();
               return (
-                <span key={off} className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold ${on ? "bg-navy text-white" : "text-slate-500"}`}>
-                  {n}
+                <span key={d.toISOString()} className={`flex h-8 items-center justify-center rounded-full text-xs font-bold ${on ? "bg-navy text-white" : "text-slate-500"}`}>
+                  {d.getDate()}
                 </span>
               );
             })}
@@ -303,7 +307,7 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-12">
+      <div className="grid items-stretch gap-4 xl:grid-cols-12">
         <section className="table-wrap xl:col-span-8">
           <div className="flex items-center justify-between px-5 py-4">
             <h2 className="text-sm font-bold text-navy">Leave Requests</h2>
@@ -347,8 +351,8 @@ export default function DashboardPage() {
             </tbody>
           </table>
         </section>
-        <section className="stat-card xl:col-span-4">
-          <h2 className="mb-3 text-sm font-bold text-navy">Team snapshot</h2>
+        <section className="stat-card flex flex-col xl:col-span-4">
+          <h2 className="mb-3 h-7 text-sm font-bold text-navy">Team snapshot</h2>
           <p className="text-3xl font-extrabold text-navy">{data?.sales_team_count ?? roster.length}</p>
           <p className="text-xs text-slate-400">People on the sales / staff roster</p>
           <div className="mt-4 flex -space-x-2">
@@ -413,7 +417,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid items-stretch gap-6 xl:grid-cols-3">
         <div className="stat-card xl:col-span-2">
           <h2 className="mb-4 font-bold text-navy">Tax invoice sales</h2>
           <p className="mb-3 text-xs text-slate-500">Only invoices that have been cut. Quotations are not included.</p>

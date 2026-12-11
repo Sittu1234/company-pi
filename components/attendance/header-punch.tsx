@@ -28,7 +28,7 @@ export function HeaderPunch() {
     return (
       <Link
         href="/attendance"
-        className="hidden rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500 sm:block"
+        className="hidden h-10 items-center rounded-full bg-white/90 px-3 text-[11px] font-semibold text-slate-500 shadow-sm sm:inline-flex"
       >
         Not checked in
       </Link>
@@ -37,21 +37,19 @@ export function HeaderPunch() {
 
   if (punch.checkOut) {
     return (
-      <Link href="/attendance" className="hidden rounded-lg bg-slate-100 px-2.5 py-1 sm:block">
-        <p className="text-[10px] font-semibold uppercase text-slate-500">Checked out</p>
-        <p className="font-mono text-xs font-bold text-navy">
-          {punch.checkIn.slice(0, 5)}–{punch.checkOut.slice(0, 5)} · {tick}
-        </p>
+      <Link href="/attendance" className="hidden h-10 items-center rounded-full bg-slate-100 px-3 sm:inline-flex">
+        <span className="font-mono text-xs font-bold text-navy">
+          Out {punch.checkIn.slice(0, 5)}–{punch.checkOut.slice(0, 5)}
+        </span>
       </Link>
     );
   }
 
   return (
-    <Link href="/attendance" className="hidden rounded-lg bg-emerald-50 px-2.5 py-1 sm:block">
-      <p className="text-[10px] font-semibold uppercase text-emerald-700">Logged in</p>
-      <p className="font-mono text-xs font-bold text-emerald-800">
+    <Link href="/attendance" className="hidden h-10 items-center rounded-full bg-emerald-50 px-3 sm:inline-flex">
+      <span className="font-mono text-xs font-bold text-emerald-800">
         In {punch.checkIn.slice(0, 5)} · {tick}
-      </p>
+      </span>
     </Link>
   );
 }
