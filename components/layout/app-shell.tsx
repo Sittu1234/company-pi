@@ -50,6 +50,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Breadcrumbs } from "@/components/ui/page";
 import { HeaderPunch } from "@/components/attendance/header-punch";
 import { AttendanceVerifyModal } from "@/components/attendance/verify-modal";
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 
 type NavItem = {
   href: string;
@@ -204,6 +205,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [unread, setUnread] = useState(0);
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
   const [q, setQ] = useState("");
+  const [pageTick, setPageTick] = useState(0);
 
   useEffect(() => {
     const u = getStoredUser();
@@ -230,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) return;
     const load = () =>
-      api<{ count: number }>("/api/erp/notifications/unread_count/")
+      api<{ count: number }>("/api/erp/notifications/unread_count/", { quiet: true })
         .then((d) => setUnread(d.count))
         .catch(() => {});
     load();
@@ -421,6 +423,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 />
               </form>
               <div className="ml-auto flex h-10 shrink-0 items-center gap-2">
+                <PageRefreshButton onRefresh={() => setPageTick((t) => t + 1)} />
                 <HeaderPunch />
                 <Link href="/notifications" className="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow-sm">
                   <Bell size={15} />
@@ -458,7 +461,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Breadcrumbs items={crumbsFor(pathname)} />
             </div>
           </header>
-          <main className="w-full flex-1 px-4 py-4 md:px-6 md:py-5">{children}</main>
+          <main key={`${pathname}-${pageTick}`} className="w-full flex-1 px-4 py-4 md:px-6 md:py-5">{children}</main>
         </div>
       </div>
       <AttendanceVerifyModal />

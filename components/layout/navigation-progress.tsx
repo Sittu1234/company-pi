@@ -2,14 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { subscribeLoad } from "@/lib/loading";
 
 export function NavigationProgress() {
   const pathname = usePathname();
   const [on, setOn] = useState(false);
   const [width, setWidth] = useState(0);
+  const [apiBusy, setApiBusy] = useState(0);
+  const [routeOn, setRouteOn] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const hide = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pathRef = useRef(pathname);
+  const active = useRef(false);
 
   function clearTimers() {
     if (timer.current) clearInterval(timer.current);
@@ -19,12 +23,14 @@ export function NavigationProgress() {
   }
 
   function start() {
+    if (active.current) return;
+    active.current = true;
     clearTimers();
     setOn(true);
-    setWidth(12);
+    setWidth(14);
     timer.current = setInterval(() => {
       setWidth((w) => (w >= 88 ? w : w + Math.max(1, (90 - w) * 0.08)));
-    }, 180);
+    }, 160);
   }
 
   function finish() {
@@ -32,10 +38,13 @@ export function NavigationProgress() {
     timer.current = null;
     setWidth(100);
     hide.current = setTimeout(() => {
+      active.current = false;
       setOn(false);
       setWidth(0);
     }, 280);
   }
+
+  useEffect(() => subscribeLoad(setApiBusy), []);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -52,7 +61,7 @@ export function NavigationProgress() {
       } catch {
         return;
       }
-      start();
+      setRouteOn(true);
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
@@ -61,9 +70,16 @@ export function NavigationProgress() {
   useEffect(() => {
     if (pathRef.current !== pathname) {
       pathRef.current = pathname;
-      finish();
+      setRouteOn(false);
     }
   }, [pathname]);
+
+  const busy = routeOn || apiBusy > 0;
+
+  useEffect(() => {
+    if (busy) start();
+    else if (active.current) finish();
+  }, [busy]);
 
   useEffect(() => () => clearTimers(), []);
 
@@ -72,7 +88,7 @@ export function NavigationProgress() {
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[200] h-[3px] overflow-hidden bg-transparent">
       <div
-        className="h-full bg-[#2F80ED] shadow-[0_0_8px_rgba(47,128,237,0.7)] transition-[width] duration-200 ease-out"
+        className="h-full bg-gradient-to-r from-sky-400 via-electric to-navy shadow-[0_0_8px_rgba(37,99,235,0.7)] transition-[width] duration-200 ease-out"
         style={{ width: `${width}%` }}
       />
     </div>

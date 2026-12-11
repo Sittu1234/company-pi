@@ -5,11 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { clearSession, getStoredUser, isDealer } from "@/lib/auth";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { PageRefreshButton } from "@/components/layout/page-refresh";
 
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
+  const [pageTick, setPageTick] = useState(0);
 
   useEffect(() => {
     const u = getStoredUser();
@@ -39,6 +41,10 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             <p className="text-xs text-blue-100">Products · Catalog · PI · Support · Warranty</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <PageRefreshButton
+              onRefresh={() => setPageTick((t) => t + 1)}
+              className="bg-white/15 text-white hover:bg-white/25"
+            />
             <ThemeToggle />
             <button className="rounded-lg bg-white/15 px-3 py-1 text-xs" onClick={() => { clearSession(); router.replace("/"); }}>Sign out</button>
           </div>
@@ -51,7 +57,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-6xl p-4 md:p-8">{children}</main>
+      <main key={`${pathname}-${pageTick}`} className="mx-auto max-w-6xl p-4 md:p-8">{children}</main>
     </div>
   );
 }
