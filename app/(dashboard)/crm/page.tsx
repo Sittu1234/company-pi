@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CategoryFilter } from "@/components/crm/category-filter";
 import { ChartFrame, EmptyState, PageHeader, Panel, StatCard } from "@/components/ui/page";
+import { LivePunchCard } from "@/components/attendance/live-punch";
 import { api } from "@/lib/api";
 import { BusinessCategory, CrmDashboard, FollowUpRow, SalesPerfRow, canImportLeads, formatAchievement } from "@/lib/crm";
 import { getStoredUser } from "@/lib/auth";
@@ -120,6 +121,7 @@ export default function CrmDashboardPage() {
 
   return (
     <div className="space-y-5">
+      <LivePunchCard />
       <PageHeader
         title={personal ? "My performance" : "CRM Dashboard"}
         description={personal
