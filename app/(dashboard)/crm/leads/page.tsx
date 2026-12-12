@@ -10,7 +10,7 @@ import { CategoryFilter } from "@/components/crm/category-filter";
 import { ExcelSheet, prettyHeader, type SheetColumn } from "@/components/crm/excel-sheet";
 import { api, downloadFile } from "@/lib/api";
 import { BusinessCategory, Campaign, canAssignLeads } from "@/lib/crm";
-import { getStoredUser } from "@/lib/auth";
+import { getStoredUser, isCounselling, isSales } from "@/lib/auth";
 import { LEAD_HEATS, LEAD_SOURCES, LEAD_STATUSES, type Lead } from "@/lib/enterprise";
 import { Paginated, User } from "@/lib/types";
 import { formatDate, formatDateTime } from "@/lib/utils";
@@ -77,26 +77,31 @@ function AllLeadsPage() {
   const pageSize = 100;
   const role = getStoredUser()?.role;
   const canBulk = canAssignLeads(role);
+  const personal = isSales(role) || isCounselling(role);
 
-  function paramsFor(p: number, cat = slug) {
+  function paramsFor(p: number, cat = slug, extra?: { dateFrom?: string; dateTo?: string }) {
+    const from = extra?.dateFrom ?? dateFrom;
+    const to = extra?.dateTo ?? dateTo;
     const params = new URLSearchParams({ page: String(p), page_size: String(pageSize) });
     if (q) params.set("search", q);
     if (status) params.set("status", status);
     if (source) params.set("source", source);
     if (cat && cat !== "all") params.set("category_slug", cat);
-    if (dateFrom) params.set("date_from", dateFrom);
-    if (dateTo) params.set("date_to", dateTo);
-    if (campaign) params.set("campaign", campaign);
-    if (assignedTo === "unassigned") params.set("unassigned", "1");
-    else if (assignedTo) params.set("assigned_to", assignedTo);
-    if (city) params.set("city", city);
-    if (heat) params.set("heat", heat);
+    if (from) params.set("date_from", from);
+    if (to) params.set("date_to", to);
+    if (!personal) {
+      if (campaign) params.set("campaign", campaign);
+      if (assignedTo === "unassigned") params.set("unassigned", "1");
+      else if (assignedTo) params.set("assigned_to", assignedTo);
+      if (city) params.set("city", city);
+      if (heat) params.set("heat", heat);
+    }
     if (ordering) params.set("ordering", ordering);
     return params;
   }
 
   function loadSummary(cat = slug) {
-    const params = paramsFor(1, cat);
+    const params = personal ? paramsFor(1, cat, { dateFrom: "", dateTo: "" }) : paramsFor(1, cat);
     params.set("page_size", "500");
     api<{ by_date: DateRow[] }>(`/api/erp/leads/added_summary/?${params}`)
       .then((d) => setByDate(d.by_date || []))
@@ -105,8 +110,8 @@ function AllLeadsPage() {
       });
   }
 
-  function load(p = page, cat = slug) {
-    const params = paramsFor(p, cat);
+  function load(p = page, cat = slug, extra?: { dateFrom?: string; dateTo?: string }) {
+    const params = paramsFor(p, cat, extra);
     api<Paginated<Lead>>(`/api/erp/leads/?${params}`).then((d) => {
       setRows(d.results);
       setCount(d.count);
@@ -172,30 +177,50 @@ function AllLeadsPage() {
     return [...keys];
   }, [rows]);
 
-  const todayCount = byDate.find((r) => r.date === new Date().toLocaleDateString("en-CA"))?.count || 0;
+  const todayKey = new Date().toLocaleDateString("en-CA");
+  const todayCount = byDate.find((r) => r.date === todayKey)?.count || 0;
   const totalInView = byDate.reduce((s, r) => s + r.count, 0);
+  const pickedDate = dateFrom && dateFrom === dateTo ? dateFrom : "";
 
-  const columns: SheetColumn[] = [
-    { key: "lead_number", label: "Lead ID" },
-    { key: "created_at", label: "Date added" },
-    { key: "company_name", label: "Company / Customer" },
-    { key: "contact_person", label: "Contact" },
-    { key: "mobile", label: "Mobile" },
-    { key: "whatsapp", label: "WhatsApp" },
-    { key: "email", label: "Email" },
-    { key: "city", label: "City" },
-    { key: "state", label: "State" },
-    { key: "category_name", label: "Category" },
-    { key: "source", label: "Source" },
-    { key: "campaign_name", label: "Campaign" },
-    { key: "status", label: "Status" },
-    { key: "heat", label: "Priority" },
-    { key: "priority_score", label: "Score" },
-    { key: "assigned_to_name", label: "Assigned" },
-    { key: "created_by_name", label: "Added by" },
-    { key: "product_interest", label: "Product Interest" },
-    ...extraKeys.map((key) => ({ key: `c.${key}`, label: prettyHeader(key) })),
-  ];
+  function openDate(day: string) {
+    const next = pickedDate === day ? "" : day;
+    setDateFrom(next);
+    setDateTo(next);
+    setPage(1);
+    load(1, slug, { dateFrom: next, dateTo: next });
+  }
+
+  const columns: SheetColumn[] = personal
+    ? [
+        { key: "lead_number", label: "Lead ID" },
+        { key: "created_at", label: "Date" },
+        { key: "company_name", label: "Customer" },
+        { key: "mobile", label: "Mobile" },
+        { key: "category_name", label: "Category" },
+        { key: "source", label: "Source" },
+        { key: "status", label: "Status" },
+      ]
+    : [
+        { key: "lead_number", label: "Lead ID" },
+        { key: "created_at", label: "Date added" },
+        { key: "company_name", label: "Company / Customer" },
+        { key: "contact_person", label: "Contact" },
+        { key: "mobile", label: "Mobile" },
+        { key: "whatsapp", label: "WhatsApp" },
+        { key: "email", label: "Email" },
+        { key: "city", label: "City" },
+        { key: "state", label: "State" },
+        { key: "category_name", label: "Category" },
+        { key: "source", label: "Source" },
+        { key: "campaign_name", label: "Campaign" },
+        { key: "status", label: "Status" },
+        { key: "heat", label: "Priority" },
+        { key: "priority_score", label: "Score" },
+        { key: "assigned_to_name", label: "Assigned" },
+        { key: "created_by_name", label: "Added by" },
+        { key: "product_interest", label: "Product Interest" },
+        ...extraKeys.map((key) => ({ key: `c.${key}`, label: prettyHeader(key) })),
+      ];
 
   const sheetRows = rows.map((l) => {
     const row: Record<string, string | number | null | undefined> = {
@@ -229,26 +254,58 @@ function AllLeadsPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="All Leads"
-        description={`${count} records. Filter by category, source, employee and date.`}
+        title={personal ? "My Leads" : "All Leads"}
+        description={personal ? `${count} leads · date dabao, us din ke leads khulenge` : `${count} records. Filter by category, source, employee and date.`}
         actions={
           <>
-            <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Export Excel</Button>
+            {!personal && <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Export Excel</Button>}
             <Link href="/crm/leads/new"><Button>Add lead</Button></Link>
           </>
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Today added" value={todayCount} />
-        <StatCard label="In date filter" value={totalInView || count} />
-        <StatCard label="Total leads" value={count} />
-      </div>
+      {personal ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <StatCard label="Aaj mile" value={todayCount} />
+          <StatCard label="Total leads" value={totalInView || count} />
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <StatCard label="Today added" value={todayCount} />
+          <StatCard label="In date filter" value={totalInView || count} />
+          <StatCard label="Total leads" value={count} />
+        </div>
+      )}
 
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card dark:border-slate-800 dark:bg-slate-900">
-        <h2 className="mb-3 text-sm font-semibold text-ink">Leads by date</h2>
+      <div className="rounded-3xl border border-white/80 bg-white/90 p-4 shadow-card">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-navy">{personal ? "Kis date par kitne leads" : "Leads by date"}</h2>
+          {pickedDate && personal && (
+            <Button size="sm" variant="outline" onClick={() => openDate(pickedDate)}>Clear date</Button>
+          )}
+        </div>
         {byDate.length === 0 ? (
           <p className="text-sm text-slate-500">Is filter mein koi lead nahi.</p>
+        ) : personal ? (
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {byDate.map((r) => {
+              const on = pickedDate === r.date;
+              return (
+                <button
+                  key={r.date}
+                  type="button"
+                  onClick={() => openDate(r.date)}
+                  className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left ${on ? "border-navy bg-navy text-white" : "border-slate-100 bg-slate-50 hover:border-sky-200"}`}
+                >
+                  <span>
+                    <span className="block text-sm font-bold">{formatDate(r.date)}</span>
+                    <span className={`text-[11px] ${on ? "text-white/70" : "text-slate-400"}`}>{r.date === todayKey ? "Aaj" : r.date}</span>
+                  </span>
+                  <span className={`text-2xl font-extrabold ${on ? "text-white" : "text-navy"}`}>{r.count}</span>
+                </button>
+              );
+            })}
+          </div>
         ) : (
           <div className="table-wrap max-h-56">
             <table className="w-full text-sm">
@@ -274,6 +331,16 @@ function AllLeadsPage() {
       </div>
 
       <CategoryFilter categories={cats} value={slug} onChange={(v) => { setSlug(v); setPage(1); load(1, v); }} />
+      {personal ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input placeholder="Search name, mobile…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
+          <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-40">
+            <option value="">All status</option>
+            {LEAD_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </Select>
+          <Button type="button" variant="outline" onClick={() => { setPage(1); load(1); }}>Search</Button>
+        </div>
+      ) : (
       <div className="flex flex-wrap items-end gap-2">
         <div>
           <Label>From date</Label>
@@ -314,6 +381,12 @@ function AllLeadsPage() {
         </Select>
         <Button type="button" variant="outline" onClick={() => { setPage(1); load(1); }}>Filter</Button>
       </div>
+      )}
+      {personal && (
+        <p className="text-sm font-semibold text-navy">
+          {pickedDate ? `${formatDate(pickedDate)} · ${count} leads` : `Saari leads · ${count}`}
+        </p>
+      )}
       {canBulk && selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
           <span className="text-sm font-semibold">{selected.size} selected</span>
