@@ -48,10 +48,13 @@ export function ExcelSheet({
           {rows.map((row, i) => {
             const leadId = row[leadIdKey];
             const idNum = Number(leadId);
+            const statusClass = String(row.status || "")
+              .toLowerCase()
+              .replace(/_/g, "-");
             return (
               <tr
                 key={String(row.id || i)}
-                className={leadId ? "cursor-pointer" : undefined}
+                className={`${leadId ? "cursor-pointer" : ""} ${statusClass ? `lead-${statusClass}` : ""}`.trim()}
                 onClick={() => {
                   if (leadId) router.push(`/crm/leads/${leadId}`);
                 }}
@@ -72,11 +75,21 @@ export function ExcelSheet({
                   </td>
                 )}
                 <td>{i + 1}</td>
-                {columns.map((c) => (
-                  <td key={c.key} title={String(row[c.key] ?? "")}>
-                    {String(row[c.key] ?? "")}
-                  </td>
-                ))}
+                {columns.map((c) => {
+                  const raw = String(row[c.key] ?? "");
+                  const isStatus = c.key === "status";
+                  return (
+                    <td key={c.key} title={raw}>
+                      {isStatus ? (
+                        <span className="rounded-full bg-white/70 px-2 py-0.5 text-[11px] font-bold capitalize">
+                          {raw.replace(/_/g, " ") || "—"}
+                        </span>
+                      ) : (
+                        raw
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}

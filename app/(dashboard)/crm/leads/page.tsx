@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
@@ -17,6 +18,12 @@ import { formatDate, formatDateTime } from "@/lib/utils";
 import { PageHeader, StatCard } from "@/components/ui/page";
 
 type DateRow = { date: string; count: number; related: string };
+
+function isoDay(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function groupFromLeads(leads: Lead[]): DateRow[] {
   const map = new Map<string, { count: number; cats: Record<string, number>; sources: Record<string, number> }>();
@@ -74,6 +81,10 @@ function AllLeadsPage() {
   const [bulkStatus, setBulkStatus] = useState("");
   const [bulkAssignee, setBulkAssignee] = useState("");
   const [byDate, setByDate] = useState<DateRow[]>([]);
+  const [calCursor, setCalCursor] = useState(() => {
+    const n = new Date();
+    return new Date(n.getFullYear(), n.getMonth(), 1);
+  });
   const pageSize = 100;
   const role = getStoredUser()?.role;
   const canBulk = canAssignLeads(role);
@@ -184,10 +195,23 @@ function AllLeadsPage() {
     return [...keys];
   }, [rows]);
 
-  const todayKey = new Date().toLocaleDateString("en-CA");
+  const todayKey = isoDay(new Date());
   const todayCount = byDate.find((r) => r.date === todayKey)?.count || 0;
   const totalInView = byDate.reduce((s, r) => s + r.count, 0);
   const pickedDate = dateFrom && dateFrom === dateTo ? dateFrom : "";
+  const assignedMap = useMemo(() => Object.fromEntries(byDate.map((r) => [r.date, r.count])), [byDate]);
+  const calCells = useMemo(() => {
+    const y = calCursor.getFullYear();
+    const m = calCursor.getMonth();
+    const first = new Date(y, m, 1);
+    const pad = (first.getDay() + 6) % 7;
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    const cells: { date: string; day: number; inMonth: boolean }[] = [];
+    for (let i = 0; i < pad; i++) cells.push({ date: "", day: 0, inMonth: false });
+    for (let d = 1; d <= lastDay; d++) cells.push({ date: isoDay(new Date(y, m, d)), day: d, inMonth: true });
+    while (cells.length % 7) cells.push({ date: "", day: 0, inMonth: false });
+    return cells;
+  }, [calCursor]);
 
   function openDate(day: string) {
     const next = pickedDate === day ? "" : day;
@@ -262,7 +286,7 @@ function AllLeadsPage() {
     <div className="space-y-5">
       <PageHeader
         title={personal ? "My Leads" : "All Leads"}
-        description={personal ? `${count} assigned leads · date dabao, us din assign hue leads khulenge` : `${count} records. Filter by category, source, employee and date.`}
+        description={personal ? `${count} leads assigned to you. Red dates on the calendar have assignments.` : `${count} records. Filter by category, source, employee and date.`}
         actions={
           <>
             {!personal && <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Export Excel</Button>}
@@ -273,8 +297,8 @@ function AllLeadsPage() {
 
       {personal ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <StatCard label="Aaj assign" value={todayCount} />
-          <StatCard label="Mujhe assigned" value={totalInView || count} />
+          <StatCard label="Assigned today" value={todayCount} />
+          <StatCard label="Assigned to me" value={totalInView || count} />
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-3">
@@ -286,32 +310,62 @@ function AllLeadsPage() {
 
       <div className="rounded-3xl border border-white/80 bg-white/90 p-4 shadow-card">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-navy">{personal ? "Kis date par kitne assign hue" : "Leads by date"}</h2>
+          <h2 className="text-sm font-bold text-navy">{personal ? "Assignment calendar" : "Leads by date"}</h2>
           {pickedDate && personal && (
             <Button size="sm" variant="outline" onClick={() => openDate(pickedDate)}>Clear date</Button>
           )}
         </div>
-        {byDate.length === 0 ? (
-          <p className="text-sm text-slate-500">Is filter mein koi lead nahi.</p>
+        {byDate.length === 0 && !personal ? (
+          <p className="text-sm text-slate-500">No leads in this filter.</p>
         ) : personal ? (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {byDate.map((r) => {
-              const on = pickedDate === r.date;
-              return (
-                <button
-                  key={r.date}
-                  type="button"
-                  onClick={() => openDate(r.date)}
-                  className={`flex items-center justify-between rounded-2xl border px-4 py-3 text-left ${on ? "border-navy bg-navy text-white" : "border-slate-100 bg-slate-50 hover:border-sky-200"}`}
-                >
-                  <span>
-                    <span className="block text-sm font-bold">{formatDate(r.date)}</span>
-                    <span className={`text-[11px] ${on ? "text-white/70" : "text-slate-400"}`}>{r.date === todayKey ? "Aaj" : r.date}</span>
-                  </span>
-                  <span className={`text-2xl font-extrabold ${on ? "text-white" : "text-navy"}`}>{r.count}</span>
-                </button>
-              );
-            })}
+          <div className="mx-auto max-w-md">
+            <div className="mb-3 flex items-center justify-between">
+              <button type="button" className="rounded-full p-1.5 hover:bg-slate-100" onClick={() => setCalCursor(new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1))} aria-label="Previous month">
+                <ChevronLeft size={18} />
+              </button>
+              <p className="text-sm font-bold text-navy">
+                {calCursor.toLocaleString("en-IN", { month: "long", year: "numeric" })}
+              </p>
+              <button type="button" className="rounded-full p-1.5 hover:bg-slate-100" onClick={() => setCalCursor(new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1))} aria-label="Next month">
+                <ChevronRight size={18} />
+              </button>
+            </div>
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase text-slate-400">
+              {WEEKDAYS.map((d) => (
+                <span key={d} className="py-1">{d}</span>
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {calCells.map((c, i) => {
+                if (!c.inMonth) return <span key={`e-${i}`} className="h-11" />;
+                const n = assignedMap[c.date] || 0;
+                const hot = n > 0;
+                const on = pickedDate === c.date;
+                const today = c.date === todayKey;
+                return (
+                  <button
+                    key={c.date}
+                    type="button"
+                    onClick={() => hot && openDate(c.date)}
+                    disabled={!hot}
+                    title={hot ? `${n} lead${n === 1 ? "" : "s"} assigned` : undefined}
+                    className={`flex h-11 flex-col items-center justify-center rounded-xl text-sm font-bold ${
+                      hot
+                        ? on
+                          ? "bg-rose-600 text-white ring-2 ring-navy"
+                          : "bg-rose-500 text-white hover:bg-rose-600"
+                        : today
+                          ? "bg-slate-100 text-navy"
+                          : "text-slate-400"
+                    }`}
+                  >
+                    {c.day}
+                    {hot ? <span className="text-[9px] font-semibold leading-none">{n}</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-center text-xs text-slate-500">Red dates = leads assigned that day. Click to open the list.</p>
           </div>
         ) : (
           <div className="table-wrap max-h-56">
@@ -390,9 +444,20 @@ function AllLeadsPage() {
       </div>
       )}
       {personal && (
-        <p className="text-sm font-semibold text-navy">
-          {pickedDate ? `${formatDate(pickedDate)} · ${count} leads` : `Saari leads · ${count}`}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-navy">
+            {pickedDate ? `${formatDate(pickedDate)} · ${count} leads` : `All assigned leads · ${count}`}
+          </p>
+          <div className="flex flex-wrap gap-2 text-[11px] font-semibold">
+            <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-800">New</span>
+            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-800">Contacted</span>
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-800">Interested</span>
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">Follow-up</span>
+            <span className="rounded-full bg-orange-50 px-2 py-0.5 text-orange-800">Negotiation</span>
+            <span className="rounded-full bg-green-100 px-2 py-0.5 text-green-800">Won</span>
+            <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-800">Lost</span>
+          </div>
+        </div>
       )}
       {canBulk && selected.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 p-3 dark:bg-slate-800">

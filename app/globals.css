@@ -58,6 +58,21 @@ body {
   @apply bg-slate-50 dark:bg-slate-800;
 }
 
+.excel-sheet tr.lead-new td { @apply bg-sky-50; }
+.excel-sheet tr.lead-new:hover td { @apply bg-sky-100; }
+.excel-sheet tr.lead-contacted td { @apply bg-violet-50; }
+.excel-sheet tr.lead-contacted:hover td { @apply bg-violet-100; }
+.excel-sheet tr.lead-interested td { @apply bg-emerald-50; }
+.excel-sheet tr.lead-interested:hover td { @apply bg-emerald-100; }
+.excel-sheet tr.lead-follow-up td { @apply bg-amber-50; }
+.excel-sheet tr.lead-follow-up:hover td { @apply bg-amber-100; }
+.excel-sheet tr.lead-negotiation td { @apply bg-orange-50; }
+.excel-sheet tr.lead-negotiation:hover td { @apply bg-orange-100; }
+.excel-sheet tr.lead-won td { @apply bg-green-100; }
+.excel-sheet tr.lead-won:hover td { @apply bg-green-200; }
+.excel-sheet tr.lead-lost td { @apply bg-rose-50; }
+.excel-sheet tr.lead-lost:hover td { @apply bg-rose-100; }
+
 input[type="date"]::-webkit-calendar-picker-indicator {
   cursor: pointer;
 }
