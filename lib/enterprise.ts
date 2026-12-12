@@ -35,6 +35,7 @@ export type Lead = {
   lead_type?: string;
   assigned_to?: number | null;
   assigned_to_name?: string;
+  assigned_at?: string | null;
   assigned_department?: number | null;
   department_name?: string;
   product_interest: string;

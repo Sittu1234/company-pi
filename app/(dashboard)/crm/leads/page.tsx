@@ -77,6 +77,7 @@ function AllLeadsPage() {
   const pageSize = 100;
   const role = getStoredUser()?.role;
   const canBulk = canAssignLeads(role);
+  const me = getStoredUser();
   const personal = isSales(role) || isCounselling(role);
 
   function paramsFor(p: number, cat = slug, extra?: { dateFrom?: string; dateTo?: string }) {
@@ -87,9 +88,15 @@ function AllLeadsPage() {
     if (status) params.set("status", status);
     if (source) params.set("source", source);
     if (cat && cat !== "all") params.set("category_slug", cat);
-    if (from) params.set("date_from", from);
-    if (to) params.set("date_to", to);
-    if (!personal) {
+    if (personal && me?.id) {
+      params.set("assigned_to", String(me.id));
+      params.set("assignment_user", String(me.id));
+      params.set("by", "assigned");
+      if (from) params.set("assigned_from", from);
+      if (to) params.set("assigned_to_date", to);
+    } else {
+      if (from) params.set("date_from", from);
+      if (to) params.set("date_to", to);
       if (campaign) params.set("campaign", campaign);
       if (assignedTo === "unassigned") params.set("unassigned", "1");
       else if (assignedTo) params.set("assigned_to", assignedTo);
@@ -193,7 +200,7 @@ function AllLeadsPage() {
   const columns: SheetColumn[] = personal
     ? [
         { key: "lead_number", label: "Lead ID" },
-        { key: "created_at", label: "Date" },
+        { key: "created_at", label: "Assigned" },
         { key: "company_name", label: "Customer" },
         { key: "mobile", label: "Mobile" },
         { key: "category_name", label: "Category" },
@@ -227,7 +234,7 @@ function AllLeadsPage() {
       id: l.id,
       lead: l.id,
       lead_number: l.lead_number,
-      created_at: formatDateTime(l.created_at),
+      created_at: formatDateTime(l.assigned_at || l.created_at),
       company_name: l.company_name,
       contact_person: l.contact_person,
       mobile: l.mobile,
@@ -255,7 +262,7 @@ function AllLeadsPage() {
     <div className="space-y-5">
       <PageHeader
         title={personal ? "My Leads" : "All Leads"}
-        description={personal ? `${count} leads · date dabao, us din ke leads khulenge` : `${count} records. Filter by category, source, employee and date.`}
+        description={personal ? `${count} assigned leads · date dabao, us din assign hue leads khulenge` : `${count} records. Filter by category, source, employee and date.`}
         actions={
           <>
             {!personal && <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Export Excel</Button>}
@@ -266,8 +273,8 @@ function AllLeadsPage() {
 
       {personal ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <StatCard label="Aaj mile" value={todayCount} />
-          <StatCard label="Total leads" value={totalInView || count} />
+          <StatCard label="Aaj assign" value={todayCount} />
+          <StatCard label="Mujhe assigned" value={totalInView || count} />
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-3">
@@ -279,7 +286,7 @@ function AllLeadsPage() {
 
       <div className="rounded-3xl border border-white/80 bg-white/90 p-4 shadow-card">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-navy">{personal ? "Kis date par kitne leads" : "Leads by date"}</h2>
+          <h2 className="text-sm font-bold text-navy">{personal ? "Kis date par kitne assign hue" : "Leads by date"}</h2>
           {pickedDate && personal && (
             <Button size="sm" variant="outline" onClick={() => openDate(pickedDate)}>Clear date</Button>
           )}
