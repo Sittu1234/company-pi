@@ -59,6 +59,7 @@ type NavItem = {
   accountantLabel?: string;
   icon: LucideIcon;
   roles: string[];
+  children?: NavItem[];
 };
 
 type NavGroup = { title: string; items: NavItem[] };
@@ -76,18 +77,43 @@ const GROUPS: NavGroup[] = [
     title: "CRM Workspace",
     items: [
       { href: "/crm", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
-      { href: "/crm/leads", label: "All Leads", salesLabel: "My Leads", icon: Users, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
-      { href: "/crm/leads/new", label: "Add Lead", icon: ClipboardList, roles: ["admin", "sales", "manager", "digital_marketing", "counselling"] },
-      { href: "/crm/upload", label: "Bulk Import", icon: FileStack, roles: ["admin", "manager", "digital_marketing", "sales", "counselling"] },
+      {
+        href: "/crm/leads",
+        label: "Leads",
+        salesLabel: "My Leads",
+        icon: Users,
+        roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"],
+        children: [
+          { href: "/crm/leads", label: "All Leads", salesLabel: "My Leads", icon: Users, roles: ["admin", "md", "sales", "manager", "digital_marketing", "counselling"] },
+          { href: "/crm/leads/new", label: "Add Lead", icon: ClipboardList, roles: ["admin", "sales", "manager", "digital_marketing", "counselling"] },
+          { href: "/crm/upload", label: "Bulk Import", icon: FileStack, roles: ["admin", "manager", "digital_marketing", "sales", "counselling"] },
+        ],
+      },
       { href: "/crm/pipeline", label: "Sales Pipeline", icon: PanelTop, roles: ["admin", "md", "sales", "manager", "counselling"] },
       { href: "/crm/followups", label: "Follow-ups", icon: CalendarCheck, roles: ["admin", "md", "sales", "manager", "counselling"] },
+      {
+        href: "/crm/calling",
+        label: "Outreach",
+        icon: Phone,
+        roles: ["admin", "md", "manager", "sales", "counselling"],
+        children: [
+          { href: "/crm/hot-leads", label: "Hot Leads", icon: Flame, roles: ["admin", "md", "manager", "sales", "counselling"] },
+          { href: "/crm/calling", label: "Calling", icon: Phone, roles: ["admin", "md", "manager", "sales", "counselling"] },
+        ],
+      },
       { href: "/crm/assignment", label: "Assignment", icon: UserCog, roles: ["admin", "manager"] },
       { href: "/crm/sales-team", label: "Sales Team", salesLabel: "My Performance", icon: Users, roles: ["admin", "md", "manager", "sales", "counselling"] },
-      { href: "/crm/hot-leads", label: "Hot Leads", icon: Flame, roles: ["admin", "md", "manager", "sales", "counselling"] },
-      { href: "/crm/calling", label: "Calling", icon: Phone, roles: ["admin", "md", "manager", "sales", "counselling"] },
       { href: "/crm/targets", label: "Targets", icon: Target, roles: ["admin", "md", "manager"] },
-      { href: "/crm/campaigns", label: "Campaigns", icon: Sparkles, roles: ["admin", "md", "manager", "digital_marketing"] },
-      { href: "/crm/marketing", label: "Marketing", icon: BarChart3, roles: ["admin", "md", "manager", "digital_marketing"] },
+      {
+        href: "/crm/campaigns",
+        label: "Marketing",
+        icon: Sparkles,
+        roles: ["admin", "md", "manager", "digital_marketing"],
+        children: [
+          { href: "/crm/campaigns", label: "Campaigns", icon: Sparkles, roles: ["admin", "md", "manager", "digital_marketing"] },
+          { href: "/crm/marketing", label: "Analytics", icon: BarChart3, roles: ["admin", "md", "manager", "digital_marketing"] },
+        ],
+      },
       { href: "/crm/reports", label: "Reports & Analytics", icon: BarChart3, roles: ["admin", "md", "manager", "sales"] },
     ],
   },
@@ -159,6 +185,15 @@ function navLabel(item: NavItem, role: string) {
   if (role === "sales" && item.salesLabel) return item.salesLabel;
   if (role === "accountant" && item.accountantLabel) return item.accountantLabel;
   return item.label;
+}
+
+function itemMatches(item: NavItem, pathname: string): boolean {
+  if (item.children?.length) return item.children.some((c) => itemMatches(c, pathname));
+  if (item.href === "/crm") return pathname === "/crm";
+  if (item.href === "/crm/leads") {
+    return pathname === "/crm/leads" || /^\/crm\/leads\/\d+/.test(pathname);
+  }
+  return pathname === item.href || pathname.startsWith(item.href + "/");
 }
 
 function crumbsFor(pathname: string): { href?: string; label: string }[] {
@@ -244,7 +279,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     () =>
       GROUPS.map((g) => ({
         ...g,
-        items: g.items.filter((n) => (user ? n.roles.includes(user.role) : false)),
+        items: g.items
+          .map((n) => ({
+            ...n,
+            children: (n.children || []).filter((c) => (user ? c.roles.includes(user.role) : false)),
+          }))
+          .filter((n) => (user ? n.roles.includes(user.role) || (n.children && n.children.length > 0) : false)),
       })).filter((g) => g.items.length > 0),
     [user]
   );
@@ -277,10 +317,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         >
           <div className={cn("flex h-16 shrink-0 items-center gap-3 px-4", collapsed && "lg:justify-center lg:px-2")}>
-            <img src="/kalpna-logo.jpg" alt="Kalpna Traders" className="h-10 w-10 rounded-2xl bg-white object-contain p-0.5 shadow-sm" />
+            <img src="/kalpana-logo.jpg" alt="Kalpana Traders" className="h-10 w-10 rounded-2xl bg-white object-contain p-0.5 shadow-sm" />
             {(!collapsed || open) && (
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-navy">Kalpna Traders</p>
+                <p className="truncate text-sm font-bold text-navy">Kalpana Traders</p>
                 <p className="text-[10px] font-medium text-slate-400">SPARS ERP</p>
               </div>
             )}
@@ -288,11 +328,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <nav className="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
             {groups.map((group) => {
-              const groupActive = group.items.some((item) =>
-                item.href === "/crm"
-                  ? pathname === "/crm"
-                  : pathname === item.href || pathname.startsWith(item.href + "/")
-              );
+              const groupActive = group.items.some((item) => itemMatches(item, pathname));
               const expanded = collapsed && !open ? false : (openMenus[group.title] ?? groupActive);
               return (
                 <div key={group.title}>
@@ -309,26 +345,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   {(expanded || (collapsed && !open)) && (
                     <div className="space-y-0.5">
                       {group.items.map((item) => {
-                        const active =
-                          item.href === "/crm"
-                            ? pathname === "/crm"
-                            : pathname === item.href || pathname.startsWith(item.href + "/");
+                        const kids = item.children || [];
+                        const childActive = kids.some((c) => itemMatches(c, pathname));
+                        const active = kids.length ? childActive : itemMatches(item, pathname);
                         const Icon = item.icon;
+                        const subOpen = openMenus[item.href] ?? childActive;
                         return (
-                          <Link
-                            key={item.href}
-                            href={item.href}
-                            title={navLabel(item, user.role)}
-                            onClick={() => setOpen(false)}
-                            className={cn(
-                              "flex items-center gap-2.5 rounded-2xl px-2.5 py-2 text-[13px] font-medium",
-                              active ? "bg-navy text-white shadow-sm" : "text-slate-600 hover:bg-sky-50 hover:text-navy",
-                              collapsed && !open && "lg:justify-center lg:px-0"
+                          <div key={item.href}>
+                            {kids.length > 0 && (!collapsed || open) ? (
+                              <button
+                                type="button"
+                                onClick={() => setOpenMenus((prev) => ({ ...prev, [item.href]: !(prev[item.href] ?? childActive) }))}
+                                className={cn(
+                                  "flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-[13px] font-medium",
+                                  active ? "bg-navy text-white shadow-sm" : "text-slate-600 hover:bg-sky-50 hover:text-navy"
+                                )}
+                              >
+                                <Icon size={16} className="shrink-0" />
+                                <span className="min-w-0 flex-1 truncate text-left">{navLabel(item, user.role)}</span>
+                                <ChevronDown size={14} className={cn("shrink-0 opacity-70", subOpen && "rotate-180")} />
+                              </button>
+                            ) : (
+                              <Link
+                                href={item.href}
+                                title={navLabel(item, user.role)}
+                                onClick={() => setOpen(false)}
+                                className={cn(
+                                  "flex items-center gap-2.5 rounded-2xl px-2.5 py-2 text-[13px] font-medium",
+                                  active ? "bg-navy text-white shadow-sm" : "text-slate-600 hover:bg-sky-50 hover:text-navy",
+                                  collapsed && !open && "lg:justify-center lg:px-0"
+                                )}
+                              >
+                                <Icon size={16} className="shrink-0" />
+                                {(!collapsed || open) && <span className="truncate">{navLabel(item, user.role)}</span>}
+                              </Link>
                             )}
-                          >
-                            <Icon size={16} className="shrink-0" />
-                            {(!collapsed || open) && <span className="truncate">{navLabel(item, user.role)}</span>}
-                          </Link>
+                            {kids.length > 0 && subOpen && (!collapsed || open) && (
+                              <div className="ml-4 mt-0.5 space-y-0.5 border-l border-slate-200 pl-2">
+                                {kids.map((child) => {
+                                  const kidOn = itemMatches(child, pathname);
+                                  return (
+                                    <Link
+                                      key={child.href}
+                                      href={child.href}
+                                      onClick={() => setOpen(false)}
+                                      className={cn(
+                                        "block rounded-xl px-2.5 py-1.5 text-[12px] font-medium",
+                                        kidOn ? "bg-sky-100 text-navy" : "text-slate-500 hover:bg-sky-50 hover:text-navy"
+                                      )}
+                                    >
+                                      {navLabel(child, user.role)}
+                                    </Link>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>

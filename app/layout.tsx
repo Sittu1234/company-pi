@@ -11,8 +11,8 @@ const font = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "SPARS ERP – Kalpna Traders Company Management",
-  description: "Enterprise company management for Kalpna Traders: CRM, inventory, purchase, payroll, dealer portal and more.",
+  title: "SPARS ERP – Kalpana Traders Company Management",
+  description: "Enterprise company management for Kalpana Traders: CRM, inventory, purchase, payroll, dealer portal and more.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

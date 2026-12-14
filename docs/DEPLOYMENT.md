@@ -70,7 +70,7 @@ Photos (logo, product image) aur catalog PDFs isi bucket mein jayenge.
 | `EMAIL_PORT` | `587` |
 | `EMAIL_HOST_USER` | Gmail |
 | `EMAIL_HOST_PASSWORD` | Gmail app password |
-| `DEFAULT_FROM_EMAIL` | `Kalpna Traders <hrbp@kalpanatraders.com>` |
+| `DEFAULT_FROM_EMAIL` | `Kalpana Traders <hrbp@kalpanatraders.com>` |
 
 5. **Create Web Service** → wait until **Live**
 6. Health check: `https://YOUR-API.onrender.com/api/health/` → `{"status":"ok"}`

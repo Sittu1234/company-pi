@@ -218,7 +218,7 @@ export default function AttendancePage() {
   const [corrForm, setCorrForm] = useState({ date: todayISO(), event_type: "check_in", reason: "", requested_time: "" });
   const [offices, setOffices] = useState<Office[]>([]);
   const [settings, setSettings] = useState<Settings>(() => loadLocalAttendanceRules(DEFAULT_SETTINGS));
-  const [officeForm, setOfficeForm] = useState({ name: "Kalpna Traders", address: "", latitude: "", longitude: "", radius_m: "150" });
+  const [officeForm, setOfficeForm] = useState({ name: "Kalpana Traders", address: "", latitude: "", longitude: "", radius_m: "150" });
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);

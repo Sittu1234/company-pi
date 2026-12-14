@@ -27,7 +27,7 @@ import { DealerRegister } from "@/components/public/dealer-register";
 import { SiteHeader } from "@/components/public/site-header";
 
 const FALLBACK_COMPANY: PublicCompany = {
-  company_name: "Kalpna Traders",
+  company_name: "Kalpana Traders",
   tagline: "TRUST • QUALITY • GROWTH",
   address: "C-77, Sector-63A, Chautpur",
   city: "Noida",
@@ -50,7 +50,7 @@ const FALLBACK_PAGE: PublicPageContent = {
   about_kicker: "About the company",
   about_title: "A trading house built on people and products",
   about_body:
-    "Kalpna Traders is the commercial face of SPARS Electric in North India. Dealers get GST-ready quotations, a live price list and a team that shows up for launches, birthdays and festivals alike.",
+    "Kalpana Traders is the commercial face of SPARS Electric in North India. Dealers get GST-ready quotations, a live price list and a team that shows up for launches, birthdays and festivals alike.",
   products_kicker: "Product range",
   products_title: "What we quote every day",
   highlight_1_title: "EV Scooter",
@@ -63,7 +63,7 @@ const FALLBACK_PAGE: PublicPageContent = {
   highlight_3_body: "Stock range with HSN, GST and dealer price list support.",
   highlight_3_image: "/home/led-battery.jpg",
   careers_kicker: "Careers",
-  careers_title: "Build your career with Kalpna Traders",
+  careers_title: "Build your career with Kalpana Traders",
   careers_body: "Sales, accounts and warehouse roles at our Noida desk. Apply with a short note — we reply from HR.",
   careers_email: "hrbp@kalpanatraders.com",
 };
@@ -159,13 +159,13 @@ export function CompanyHome() {
       <SiteHeader />
 
       <section className="relative min-h-[82vh] overflow-hidden text-white">
-        <img src={heroImage} alt="Kalpna Traders showroom" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={heroImage} alt="Kalpana Traders showroom" className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-r from-[#061526]/95 via-[#0A2540]/80 to-[#0A2540]/30" />
         <div className="absolute -right-10 top-10 h-64 w-64 rounded-full bg-[#C9A227]/25 blur-3xl" />
         <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-16 md:grid-cols-[1.05fr_0.95fr] md:px-6 md:py-24">
           <div>
             <div className="mb-6 inline-flex items-center gap-4 rounded-3xl bg-white p-2.5 pr-5 shadow-xl ring-1 ring-[#C9A227]/40">
-              <img src="/kalpna-header.png" alt="Kalpna Traders logo" className="h-28 w-28 rounded-2xl object-contain" />
+              <img src="/kalpana-header.png" alt="Kalpana Traders logo" className="h-28 w-28 rounded-2xl object-contain" />
               <div>
                 <p className="text-lg font-extrabold tracking-wide text-navy">{company.company_name}</p>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#A8841C]">
@@ -389,7 +389,7 @@ export function CompanyHome() {
         <div className="relative mx-auto grid max-w-6xl gap-8 px-4 py-14 md:grid-cols-3 md:px-6">
           <div className="flex items-start gap-3">
             <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-1">
-              <img src="/kalpna-header.png" alt="" className="h-full w-full object-contain" />
+              <img src="/kalpana-header.png" alt="" className="h-full w-full object-contain" />
             </span>
             <div>
               <p className="text-lg font-extrabold">{company.company_name}</p>

@@ -61,12 +61,12 @@ function LoginInner() {
       <div className="erp-gradient relative hidden flex-col justify-between p-10 text-white lg:flex">
         <Link href="/" className="flex items-center gap-4">
           <img
-            src="/kalpna-logo.jpg"
-            alt="Kalpna Traders"
+            src="/kalpana-logo.jpg"
+            alt="Kalpana Traders"
             className="h-24 w-24 rounded-2xl bg-white object-contain p-2 shadow-card"
           />
           <div>
-            <p className="text-xl font-extrabold">Kalpna Traders</p>
+            <p className="text-xl font-extrabold">Kalpana Traders</p>
             <p className="text-sm text-blue-100">SPARS ERP · Proforma Invoice System</p>
             <p className="mt-1 text-xs tracking-wide text-amber-200">TRUST · QUALITY · GROWTH</p>
           </div>
@@ -79,7 +79,7 @@ function LoginInner() {
             Select Admin, Sales or Accountant, then sign in with your Employee ID.
           </p>
         </div>
-        <p className="text-xs text-blue-200">© {new Date().getFullYear()} Kalpna Traders</p>
+        <p className="text-xs text-blue-200">© {new Date().getFullYear()} Kalpana Traders</p>
       </div>
       <div className="flex items-center justify-center bg-slate-50 p-6">
         <form onSubmit={onSubmit} className="w-full max-w-md rounded-2xl bg-white p-8 shadow-card">

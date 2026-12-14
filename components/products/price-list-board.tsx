@@ -39,7 +39,7 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
 
   const shareText = useMemo(() => {
     if (!data) return "";
-    const lines = [`Kalpna Traders — Price List (${formatDate(data.date)})`, ""];
+    const lines = [`Kalpana Traders — Price List (${formatDate(data.date)})`, ""];
     for (const g of data.groups) {
       lines.push(`*${g.category}*`);
       for (const p of g.items) {
@@ -61,7 +61,7 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
       {heading && (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-electric">Kalpna Traders</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-electric">Kalpana Traders</p>
             <h1 className="text-2xl font-extrabold text-navy">Price List</h1>
             <p className="text-sm text-slate-500">
               EV Scooter · Lithium Battery · LED Battery · {data ? formatDate(data.date) : "Loading…"}

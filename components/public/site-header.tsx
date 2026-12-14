@@ -45,10 +45,10 @@ export function SiteHeader() {
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 md:px-6">
         <Link href="/" className="flex min-w-0 items-center gap-3">
           <span className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-[0_0_0_1px_rgba(201,162,39,0.55)] md:h-[88px] md:w-[88px]">
-            <img src="/kalpna-header.png" alt="Kalpna Traders" className="h-full w-full object-contain" />
+            <img src="/kalpana-header.png" alt="Kalpana Traders" className="h-full w-full object-contain" />
           </span>
           <div className="leading-tight">
-            <p className="text-base font-extrabold tracking-wide md:text-xl">Kalpna Traders</p>
+            <p className="text-base font-extrabold tracking-wide md:text-xl">Kalpana Traders</p>
             <p className="text-[10px] uppercase tracking-[0.22em] text-[#E8C547]">Trust · Quality · Growth</p>
           </div>
         </Link>

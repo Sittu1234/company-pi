@@ -38,7 +38,7 @@ export default function DealerLoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
       <form onSubmit={onSubmit} className="w-full max-w-md rounded-2xl bg-white p-8 shadow-card dark:bg-slate-900">
         <p className="text-xs font-semibold uppercase tracking-wide text-electric">Dealer portal</p>
-        <h1 className="mt-1 text-2xl font-extrabold">Kalpna Traders</h1>
+        <h1 className="mt-1 text-2xl font-extrabold">Kalpana Traders</h1>
         <p className="mt-1 text-sm text-slate-500">Sign in with the email shared by the company.</p>
         <div className="mt-6"><Label>Email</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
         <div className="mt-4"><Label>Password</Label><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required /></div>

@@ -19,9 +19,9 @@ import {
 } from "recharts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { CategoryFilter } from "@/components/crm/category-filter";
 import { ChartFrame, EmptyState, PageHeader, Panel, StatCard } from "@/components/ui/page";
-import { LivePunchCard } from "@/components/attendance/live-punch";
+import { LivePunchChip } from "@/components/attendance/live-punch";
+import { SplitMenu } from "@/components/ui/split-menu";
 import { api } from "@/lib/api";
 import { BusinessCategory, CrmDashboard, FollowUpRow, SalesPerfRow, canImportLeads, formatAchievement } from "@/lib/crm";
 import { getStoredUser } from "@/lib/auth";
@@ -119,57 +119,66 @@ export default function CrmDashboardPage() {
       ]
     : [];
 
+  const catLabel = slug === "all" ? "All categories" : cats.find((c) => c.slug === slug)?.name || "Category";
+  const periodLabel = PERIODS.find(([k]) => k === period)?.[1] || "Period";
+
   return (
     <div className="space-y-5">
-      <LivePunchCard />
       <PageHeader
         title={personal ? "My performance" : "CRM Dashboard"}
         description={personal
-          ? "Your assigned leads, logged calls, follow-ups and attributed tax-invoice sales."
-          : "Company KPIs from assignment history, logged calls, follow-ups and posted tax invoices. Expected budget is not actual revenue."}
+          ? "Assigned leads, calls, follow-ups and invoiced sales."
+          : "KPIs from assignments, calls, follow-ups and tax invoices."}
         actions={
-          <>
-            <Button type="button" variant="outline" onClick={() => load()}>Refresh</Button>
-            <Link href="/crm/leads/new"><Button>Add lead</Button></Link>
-            {canImportLeads(role) && <Link href="/crm/upload"><Button variant="outline">Bulk import</Button></Link>}
-          </>
+          <div className="flex flex-wrap items-center gap-2">
+            <LivePunchChip />
+            <SplitMenu
+              label={catLabel}
+              activeId={slug}
+              items={[
+                { id: "all", label: "All categories", onClick: () => { setSlug("all"); load("all"); } },
+                ...cats.filter((c) => c.is_active).map((c) => ({
+                  id: c.slug,
+                  label: c.name,
+                  onClick: () => { setSlug(c.slug); load(c.slug); },
+                })),
+              ]}
+            />
+            <SplitMenu
+              label={periodLabel}
+              activeId={period}
+              items={PERIODS.map(([key, label]) => ({
+                id: key,
+                label,
+                onClick: () => {
+                  setPeriod(key);
+                  if (key === "custom") return;
+                  const r = periodRange(key);
+                  setDateFrom(r.from);
+                  setDateTo(r.to);
+                  load(slug, r.from, r.to);
+                },
+              }))}
+            />
+            <SplitMenu
+              label="Actions"
+              tone="solid"
+              items={[
+                { id: "refresh", label: "Refresh", onClick: () => load() },
+                { id: "add", label: "Add lead", href: "/crm/leads/new" },
+                ...(canImportLeads(role) ? [{ id: "import", label: "Bulk import", href: "/crm/upload" }] : []),
+              ]}
+            />
+          </div>
         }
       />
-      <CategoryFilter
-        categories={cats}
-        value={slug}
-        onChange={(v) => {
-          setSlug(v);
-          load(v);
-        }}
-      />
-      <div className="flex flex-wrap items-center gap-2">
-        {PERIODS.map(([key, label]) => (
-          <Button
-            key={key}
-            type="button"
-            size="sm"
-            variant={period === key ? "default" : "outline"}
-            onClick={() => {
-              setPeriod(key);
-              if (key === "custom") return;
-              const r = periodRange(key);
-              setDateFrom(r.from);
-              setDateTo(r.to);
-              load(slug, r.from, r.to);
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-        {period === "custom" && (
-          <>
-            <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-40" />
-            <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
-            <Button type="button" variant="outline" onClick={() => load(slug, dateFrom, dateTo)}>Apply</Button>
-          </>
-        )}
-      </div>
+      {period === "custom" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-40" />
+          <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-40" />
+          <Button type="button" variant="outline" onClick={() => load(slug, dateFrom, dateTo)}>Apply dates</Button>
+        </div>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map(([label, value], i) => {
           const tones = [

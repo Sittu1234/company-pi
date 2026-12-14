@@ -30,7 +30,7 @@ export default function MdPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-extrabold text-navy dark:text-white">MD Dashboard</h1>
-        <p className="text-sm text-slate-500">Company-wide KPIs for Kalpna Traders leadership</p>
+        <p className="text-sm text-slate-500">Company-wide KPIs for Kalpana Traders leadership</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map(([k, v]) => (
