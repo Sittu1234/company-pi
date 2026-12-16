@@ -144,7 +144,7 @@ const GROUPS: NavGroup[] = [
   {
     title: "People",
     items: [
-      { href: "/hr", label: "HR & Leave", icon: Briefcase, roles: ["admin", "hr", "manager", "sales", "accountant", "technician"] },
+      { href: "/hr", label: "HR Dashboard", icon: Briefcase, roles: ["admin", "hr", "manager", "sales", "accountant", "technician"] },
       { href: "/payroll", label: "Payroll", icon: FileStack, roles: ["admin", "hr", "accountant"] },
       { href: "/attendance", label: "Attendance", icon: CalendarCheck, roles: ["admin", "sales", "accountant", "hr", "manager", "technician"] },
       { href: "/tasks", label: "Tasks", icon: ClipboardList, roles: ["admin", "sales", "accountant", "hr", "manager", "technician"] },
