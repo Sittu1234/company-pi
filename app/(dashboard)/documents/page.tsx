@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
+import { SectionBanner } from "@/components/hr/banner";
 import { api } from "@/lib/api";
 import type { Paginated } from "@/lib/types";
 
@@ -56,10 +57,7 @@ export default function DocumentsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-extrabold text-navy dark:text-white">Document Management</h1>
-        <p className="text-sm text-slate-500">Company / employee / dealer / vendor folders · upload, search, version history</p>
-      </div>
+      <SectionBanner title="Documents" subtitle="Company, employee, dealer, and vendor folders. Upload, search, and keep version history." />
       <form onSubmit={addFolder} className="flex flex-wrap items-end gap-2 rounded-2xl bg-white p-4 dark:bg-slate-900">
         <Select value={kind} onChange={(e) => setKind(e.target.value)}>
           {KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

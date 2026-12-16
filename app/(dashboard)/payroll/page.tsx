@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { api, downloadFile, openPdf } from "@/lib/api";
+import { SectionBanner } from "@/components/hr/banner";
 import { formatINR } from "@/lib/utils";
 import type { Paginated } from "@/lib/types";
 
@@ -35,12 +36,9 @@ export default function PayrollPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-navy dark:text-white">Payroll</h1>
-          <p className="text-sm text-slate-500">Salary, incentive, bonus, PF, ESI, TDS · payslip PDF</p>
-        </div>
-        <Button variant="outline" onClick={() => downloadFile(`/api/erp/payroll/export/?year=${year}&month=${month}`, "salary.xlsx")}>Salary Excel</Button>
+      <SectionBanner title="Payroll" subtitle="Salary, incentive, bonus, PF, ESI, TDS, and payslip PDF." />
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" onClick={() => downloadFile(`/api/erp/payroll/export/?year=${year}&month=${month}`, "salary.xlsx")}>Salary Excel</Button>
       </div>
       <form onSubmit={create} className="flex flex-wrap items-end gap-3 rounded-2xl bg-white p-5 dark:bg-slate-900">
         <div><Label>Year</Label><Input type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} /></div>

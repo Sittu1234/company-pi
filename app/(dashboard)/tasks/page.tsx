@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { SectionBanner } from "@/components/hr/banner";
 import { api } from "@/lib/api";
 import { getStoredUser } from "@/lib/auth";
 import type { Paginated, User } from "@/lib/types";
@@ -48,10 +49,7 @@ export default function TasksPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-extrabold text-navy dark:text-white">Task Management</h1>
-        <p className="text-sm text-slate-500">My tasks, overdue and completed. Admin/Manager can assign.</p>
-      </div>
+      <SectionBanner title="Tasks" subtitle="Your tasks, overdue items, and completed work." />
       {canAssign && (
         <form onSubmit={create} className="grid gap-3 rounded-2xl bg-white p-5 dark:bg-slate-900 md:grid-cols-2">
           <div className="md:col-span-2"><Label>Title</Label><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required /></div>

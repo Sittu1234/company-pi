@@ -51,6 +51,7 @@ import { Breadcrumbs } from "@/components/ui/page";
 import { HeaderPunch } from "@/components/attendance/header-punch";
 import { AttendanceVerifyModal } from "@/components/attendance/verify-modal";
 import { PageRefreshButton } from "@/components/layout/page-refresh";
+import { HrSidebar } from "@/components/hr/hr-sidebar";
 
 type NavItem = {
   href: string;
@@ -293,6 +294,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return <div className="flex min-h-screen items-center justify-center text-muted">Loading workspace…</div>;
   }
 
+  const hrMode = user.role === "hr";
   const width = collapsed ? "lg:w-[80px]" : "lg:w-[240px]";
   const createHref =
     user.role === "sales" || user.role === "counselling" || user.role === "digital_marketing"
@@ -307,8 +309,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ].filter((s) => s.roles.includes(user.role));
 
   return (
-    <div className="sky-shell min-h-screen p-2 sm:p-3 lg:p-4">
-      <div className="relative mx-auto flex min-h-[calc(100vh-1rem)] max-w-[1600px] overflow-hidden rounded-[28px] bg-white/55 shadow-soft backdrop-blur-xl dark:bg-slate-900/70 lg:min-h-[calc(100vh-2rem)]">
+    <div className={hrMode ? "min-h-screen bg-[#eef3f8]" : "sky-shell min-h-screen p-2 sm:p-3 lg:p-4"}>
+      <div className={hrMode ? "flex min-h-screen" : "relative mx-auto flex min-h-[calc(100vh-1rem)] max-w-[1600px] overflow-hidden rounded-[28px] bg-white/55 shadow-soft backdrop-blur-xl dark:bg-slate-900/70 lg:min-h-[calc(100vh-2rem)]"}>
+        {hrMode ? (
+          <HrSidebar user={user} pathname={pathname} open={open} onClose={() => setOpen(false)} />
+        ) : (
         <aside
           className={cn(
             "fixed inset-y-2 left-2 z-40 flex w-64 shrink-0 flex-col rounded-[24px] border border-white/70 bg-white/90 shadow-card backdrop-blur-xl transition-transform dark:border-slate-800 dark:bg-slate-900/95 lg:static lg:inset-auto lg:h-auto lg:self-stretch lg:rounded-none lg:border-0 lg:border-r lg:border-white/60 lg:bg-white/80 lg:shadow-none",
@@ -460,37 +465,40 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
         </aside>
+        )}
         {open && (
           <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 bg-navy/25 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)} />
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 shrink-0 border-b border-white/50 bg-white/40 px-4 py-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/40 md:px-6">
+          <header className={cn("sticky top-0 z-30 shrink-0 border-b px-4 py-3 md:px-6", hrMode ? "border-slate-200 bg-white" : "border-white/50 bg-white/40 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/40")}>
             <div className="flex h-10 items-center gap-3">
               <button className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/90 shadow-sm lg:hidden" onClick={() => setOpen(true)}>
                 <Menu size={18} />
               </button>
               <div className="flex min-w-0 shrink-0 items-center gap-3">
+                {!hrMode && (
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-navy text-xs font-bold text-white shadow-sm">
                   {initials(user.name)}
                 </div>
+                )}
                 <div className="hidden min-w-0 sm:block">
-                  <p className="truncate text-sm font-bold leading-tight text-navy">{user.name}</p>
-                  <p className="truncate text-[11px] leading-tight text-slate-400">Welcome back to SPARS</p>
+                  <p className="truncate text-sm font-bold leading-tight text-navy">{hrMode ? "SPARS ERP" : user.name}</p>
+                  <p className="truncate text-[11px] leading-tight text-slate-400">{hrMode ? "Human Resource Management" : "Welcome back to SPARS"}</p>
                 </div>
               </div>
               <form
                 className="relative mx-auto hidden min-w-0 max-w-md flex-1 md:block"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  router.push(q.trim() ? `/crm/leads?q=${encodeURIComponent(q.trim())}` : "/crm/leads");
+                  router.push(q.trim() ? (hrMode ? `/hr/employees?q=${encodeURIComponent(q.trim())}` : `/crm/leads?q=${encodeURIComponent(q.trim())}`) : (hrMode ? "/hr/employees" : "/crm/leads"));
                 }}
               >
                 <Search size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search leads…"
+                  placeholder={hrMode ? "Search employee, ID, department…" : "Search leads…"}
                   className="h-10 w-full rounded-full border-0 bg-white/90 pl-9 pr-3 text-sm text-ink shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-electric/30"
                 />
               </form>
@@ -505,13 +513,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                   )}
                 </Link>
+                {!hrMode && (
                 <Link href="/calendar" className="hidden h-10 items-center rounded-full bg-white/90 px-3 text-xs font-semibold text-navy shadow-sm sm:inline-flex">
                   <CalendarDays size={14} className="mr-1.5" /> Schedule
                 </Link>
+                )}
                 <ThemeToggle />
+                {!hrMode && (
                 <Link href={createHref} className="hidden h-10 items-center rounded-full bg-electric px-4 text-xs font-bold text-white shadow-sm sm:inline-flex">
                   <Plus size={14} className="mr-1.5" /> Create
                 </Link>
+                )}
+                {hrMode && (
+                  <div className="hidden items-center gap-2 pl-1 sm:flex">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#2f6fed] text-xs font-bold text-white">{initials(user.name)}</div>
+                    <div className="leading-tight">
+                      <p className="text-sm font-semibold text-navy">{user.name}</p>
+                      <p className="text-[11px] text-slate-400">HR Manager</p>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
             <form
@@ -529,9 +550,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="h-10 w-full rounded-full border-0 bg-white/90 pl-9 pr-3 text-sm text-ink shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-electric/30"
               />
             </form>
+            {!hrMode && (
             <div className="mt-2 hidden md:block">
               <Breadcrumbs items={crumbsFor(pathname)} />
             </div>
+            )}
           </header>
           <main key={`${pathname}-${pageTick}`} className="w-full flex-1 px-4 py-4 md:px-6 md:py-5">{children}</main>
         </div>
