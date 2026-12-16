@@ -233,9 +233,9 @@ export default function HrPage() {
             <p className="mt-1 max-w-xl text-sm text-sky-100">Headcount, joining records, today&apos;s attendance, and leave — one desk for salary slips.</p>
           </div>
           {isHrAdmin && (
-            <button type="button" onClick={openNew} className="rounded-full bg-[#c4a15a] px-4 py-2 text-sm font-bold text-[#173b65]">
+            <Button type="button" variant="navy" className="bg-[#c4a15a] text-[#173b65] hover:bg-[#d4b56e]" onClick={openNew}>
               Add employee
-            </button>
+            </Button>
           )}
         </div>
         {isHrAdmin && (
@@ -257,8 +257,7 @@ export default function HrPage() {
       </section>
 
       {isHrAdmin && (
-        <div className="grid items-start gap-4 xl:grid-cols-5">
-          <div className="table-wrap xl:col-span-3">
+        <div className="table-wrap">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
               <div>
                 <p className="text-sm font-bold text-navy dark:text-white">Today&apos;s attendance</p>
@@ -298,9 +297,11 @@ export default function HrPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+        </div>
+      )}
 
-          <div className="space-y-4 xl:col-span-2">
+      {isHrAdmin && (
+        <div className="grid items-start gap-4 lg:grid-cols-2">
             <form onSubmit={applyLeave} className="space-y-3 rounded-3xl border border-white/80 bg-white/90 p-5 shadow-card dark:border-slate-800 dark:bg-slate-900/90">
               <p className="text-sm font-bold text-navy dark:text-white">Apply leave</p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -329,7 +330,7 @@ export default function HrPage() {
                 <Label>Reason</Label>
                 <Textarea value={leave.reason} onChange={(e) => setLeave({ ...leave, reason: e.target.value })} />
               </div>
-              <Button>Submit leave</Button>
+              <Button type="submit">Submit leave</Button>
             </form>
 
             <div className="table-wrap">
@@ -360,10 +361,10 @@ export default function HrPage() {
                       <td className="px-4 py-2.5"><Badge>{l.status.replaceAll("_", " ")}</Badge></td>
                       <td className="px-4 py-2.5 text-right">
                         {canReviewMgr && l.status === "pending" && (
-                          <Button size="sm" onClick={() => review(l.id, "manager_review", true)}>Manager</Button>
+                          <Button type="button" size="sm" onClick={() => review(l.id, "manager_review", true)}>Manager approve</Button>
                         )}
                         {isHrAdmin && (l.status === "pending" || l.status === "manager_approved") && (
-                          <Button size="sm" className="ml-1" variant="success" onClick={() => review(l.id, "admin_review", true)}>Approve</Button>
+                          <Button type="button" size="sm" className="ml-1" variant="success" onClick={() => review(l.id, "admin_review", true)}>Approve</Button>
                         )}
                       </td>
                     </tr>
@@ -371,7 +372,6 @@ export default function HrPage() {
                 </tbody>
               </table>
             </div>
-          </div>
         </div>
       )}
 
@@ -380,9 +380,12 @@ export default function HrPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
             <div>
               <p className="text-sm font-bold text-navy dark:text-white">Employee register</p>
-              <p className="text-xs text-slate-500">{shown.length} of {directory.length}. Click a row to edit joining date and salary.</p>
+              <p className="text-xs text-slate-500">{shown.length} of {directory.length}. Use Edit to update joining date and salary.</p>
             </div>
-            <Input className="w-full sm:w-56" placeholder="Search name, ID, mobile" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <div className="flex flex-wrap items-center gap-2">
+              <Input className="w-full sm:w-56" placeholder="Search name, ID, mobile" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <Button type="button" onClick={openNew}>Add employee</Button>
+            </div>
           </div>
           <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500 dark:bg-slate-800">
@@ -396,16 +399,17 @@ export default function HrPage() {
                 <th className="px-4 py-3">Aadhaar</th>
                 <th className="px-4 py-3">PAN</th>
                 <th className="px-4 py-3">ERP</th>
+                <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
               {shown.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-slate-500">No employees yet. Use Add employee to create one, with or without an ERP login.</td>
+                  <td colSpan={10} className="px-4 py-8 text-slate-500">No employees yet. Use Add employee to create one, with or without an ERP login.</td>
                 </tr>
               )}
               {shown.map((row) => (
-                <tr key={row.user} onClick={() => pick(row)} className="cursor-pointer border-t hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                <tr key={row.user} className="border-t">
                   <td className="px-4 py-2.5 font-mono text-xs">{row.employee_id || "—"}</td>
                   <td className="px-4 py-2.5 font-semibold">{row.name}</td>
                   <td className="px-4 py-2.5">{row.mobile || "—"}</td>
@@ -416,6 +420,9 @@ export default function HrPage() {
                   <td className="px-4 py-2.5 font-mono text-xs">{row.pan_number || "—"}</td>
                   <td className="px-4 py-2.5">
                     <Badge tone={row.erp_access ? "green" : "slate"}>{row.erp_access ? "Login" : "No login"}</Badge>
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    <Button type="button" size="sm" variant="outline" onClick={() => pick(row)}>Edit</Button>
                   </td>
                 </tr>
               ))}
@@ -441,7 +448,7 @@ export default function HrPage() {
             <div><Label>Days</Label><Input value={leave.days} onChange={(e) => setLeave({ ...leave, days: e.target.value })} /></div>
           </div>
           <div><Label>Reason</Label><Textarea value={leave.reason} onChange={(e) => setLeave({ ...leave, reason: e.target.value })} /></div>
-          <Button>Submit leave</Button>
+          <Button type="submit">Submit leave</Button>
         </form>
       )}
 
@@ -463,7 +470,7 @@ export default function HrPage() {
                   <td className="px-4 py-2.5"><Badge>{l.status.replaceAll("_", " ")}</Badge></td>
                   <td className="px-4 py-2.5">
                     {canReviewMgr && l.status === "pending" && (
-                      <Button size="sm" onClick={() => review(l.id, "manager_review", true)}>Manager approve</Button>
+                      <Button type="button" size="sm" onClick={() => review(l.id, "manager_review", true)}>Manager approve</Button>
                     )}
                   </td>
                 </tr>
@@ -487,7 +494,7 @@ export default function HrPage() {
                   {form.user ? "Joining date, designation, and salary are saved on the register." : "Leave ERP login off if this person should not sign in."}
                 </p>
               </div>
-              <button type="button" onClick={() => setEditor(false)} className="rounded-full px-2 text-sm text-slate-400 hover:text-navy">Close</button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setEditor(false)}>Close</Button>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
@@ -552,7 +559,7 @@ export default function HrPage() {
               </div>
             )}
             <div className="mt-5 flex gap-2">
-              <Button disabled={saving}>{saving ? "Saving..." : form.user ? "Save changes" : "Add employee"}</Button>
+              <Button type="submit" disabled={saving}>{saving ? "Saving..." : form.user ? "Save changes" : "Add employee"}</Button>
               <Button type="button" variant="outline" onClick={() => setEditor(false)}>Cancel</Button>
             </div>
           </form>
