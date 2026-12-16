@@ -70,7 +70,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/dashboard", label: "Dashboard", salesLabel: "My Dashboard", accountantLabel: "Accounts Dashboard", icon: LayoutDashboard, roles: ["admin", "md", "sales", "accountant", "hr", "manager", "technician"] },
       { href: "/md", label: "MD Dashboard", icon: BarChart3, roles: ["admin", "md"] },
-      { href: "/ai-assistant", label: "AI Sales Assistant", icon: Sparkles, roles: ["admin", "sales", "manager"] },
+      { href: "/ai-assistant", label: "AI Assistant", icon: Sparkles, roles: ["admin", "md", "sales", "manager", "accountant", "hr", "technician", "digital_marketing", "counselling"] },
     ],
   },
   {
