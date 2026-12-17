@@ -210,6 +210,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-4">
+      {role !== "hr" && (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => {
           const Icon = s.icon;
@@ -224,6 +225,7 @@ export default function DashboardPage() {
           );
         })}
       </div>
+      )}
 
       <section className="rounded-2xl border border-blue-100 bg-gradient-to-r from-white to-blue-50 p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">

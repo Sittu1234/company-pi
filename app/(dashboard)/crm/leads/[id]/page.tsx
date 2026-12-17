@@ -98,6 +98,8 @@ export default function LeadDetailPage() {
   const [tab, setTab] = useState<TabId>("work");
   const [related, setRelated] = useState<{ id: number; lead_number: string; company_name: string; category_name: string; status: string; source: string }[]>([]);
   const [navBusy, setNavBusy] = useState<"prev" | "next" | null>(null);
+  const [ask, setAsk] = useState<null | "note" | "call">(null);
+  const [saving, setSaving] = useState(false);
   const role = getStoredUser()?.role;
 
   function load() {
@@ -160,37 +162,48 @@ export default function LeadDetailPage() {
     }
   }
 
-  async function addNote(e: FormEvent) {
+  function askNote(e: FormEvent) {
     e.preventDefault();
-    if (!lead) return;
-    const updated = await api<LeadRow>(`/api/erp/leads/${lead.id}/notes/`, { method: "POST", body: JSON.stringify({ body: note }) });
-    setNote("");
-    setLead(updated);
-    load();
+    setAsk("note");
   }
 
-  async function logCall(e: FormEvent) {
+  function askCall(e: FormEvent) {
     e.preventDefault();
-    if (!lead) return;
+    setAsk("call");
+  }
+
+  async function confirmSave() {
+    if (!lead || !ask) return;
+    setSaving(true);
     try {
-      await api("/api/erp/lead-calls/", {
-        method: "POST",
-        body: JSON.stringify({
-          lead: lead.id,
-          outcome: callOutcome,
-          call_type: callType,
-          notes: callNotes,
-          called_at: new Date().toISOString(),
-          duration_seconds: callDuration === "" ? null : Number(callDuration),
-          next_follow_up: followAt || null,
-        }),
-      });
-      toast.success("Call logged");
-      setCallNotes("");
-      setCallDuration("");
+      if (ask === "note") {
+        const updated = await api<LeadRow>(`/api/erp/leads/${lead.id}/notes/`, { method: "POST", body: JSON.stringify({ body: note }) });
+        setNote("");
+        setLead(updated);
+        toast.success("Note saved");
+      } else {
+        await api("/api/erp/lead-calls/", {
+          method: "POST",
+          body: JSON.stringify({
+            lead: lead.id,
+            outcome: callOutcome,
+            call_type: callType,
+            notes: callNotes,
+            called_at: new Date().toISOString(),
+            duration_seconds: callDuration === "" ? null : Number(callDuration),
+            next_follow_up: followAt || null,
+          }),
+        });
+        toast.success("Call logged");
+        setCallNotes("");
+        setCallDuration("");
+      }
+      setAsk(null);
       load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Call log failed — backend may need deploy");
+      toast.error(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -348,7 +361,7 @@ export default function LeadDetailPage() {
                   </div>
                 )}
               </div>
-              <form onSubmit={addNote} className="mt-3 space-y-2">
+              <form onSubmit={askNote} className="mt-3 space-y-2">
                 <Label>Note</Label>
                 <Textarea value={note} onChange={(e) => setNote(e.target.value)} required placeholder="Add notes about this lead…" className="min-h-[88px]" />
                 <Button size="sm"><StickyNote size={14} /> Save Note</Button>
@@ -358,7 +371,7 @@ export default function LeadDetailPage() {
                 <Input type="datetime-local" value={followAt} onChange={(e) => setFollowAt(e.target.value)} required />
                 <Button size="sm" variant="outline"><CalendarCheck size={14} /> Set Reminder</Button>
               </form>
-              <form onSubmit={logCall} className="mt-3 space-y-2">
+              <form onSubmit={askCall} className="mt-3 space-y-2">
                 <Label>Log Call</Label>
                 <div className="grid grid-cols-2 gap-2">
                   <Select value={callType} onChange={(e) => setCallType(e.target.value)}>{CALL_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
@@ -453,6 +466,21 @@ export default function LeadDetailPage() {
       </div>
 
       {edit && <LeadForm initial={lead} onSaved={(l) => { setLead(l); setEdit(false); load(); }} />}
+
+      {ask && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onClick={() => !saving && setAsk(null)}>
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-card" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold text-[#16324f]">{ask === "note" ? "Save this note?" : "Save this call?"}</h3>
+            <p className="mt-1 text-sm text-slate-500">
+              {ask === "note" ? "The note will be saved on this lead." : "This call will be logged on this lead."}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setAsk(null)} disabled={saving}>Cancel</Button>
+              <Button type="button" onClick={confirmSave} disabled={saving}>{saving ? "Saving…" : "Confirm"}</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
