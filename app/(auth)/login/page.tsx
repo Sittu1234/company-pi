@@ -63,7 +63,7 @@ function LoginInner() {
           <img
             src="/kalpana-logo.jpg"
             alt="Kalpana Traders"
-            className="h-24 w-24 rounded-2xl bg-white object-contain p-2 shadow-card"
+            className="h-24 w-auto max-w-[220px] rounded-2xl bg-white object-contain p-2 shadow-card"
           />
           <div>
             <p className="text-xl font-extrabold">Kalpana Traders</p>

@@ -30,7 +30,7 @@ export function PageRefreshButton({
       onClick={refresh}
       title="Refresh page"
       className={cn(
-        "inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/90 text-navy shadow-sm hover:bg-white dark:bg-slate-800 dark:text-slate-100",
+        "inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-navy shadow-sm hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100",
         className
       )}
     >

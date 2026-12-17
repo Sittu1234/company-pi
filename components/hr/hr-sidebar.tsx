@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { homePath } from "@/lib/auth";
 import {
   BarChart3,
   CalendarCheck,
@@ -70,12 +71,11 @@ export function HrSidebar({
         open ? "translate-x-0" : "-translate-x-full"
       )}
     >
-      <div className="flex h-16 items-center gap-3 px-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2f6fed] text-sm font-bold">K</div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold">Kalpana Traders</p>
-          <p className="text-[10px] text-sky-200/80">SPARS ERP</p>
-        </div>
+      <div className="flex items-center gap-3 border-b border-white/10 px-3 py-3">
+        <Link href={homePath(user.role)} onClick={onClose} className="min-w-0">
+          <img src="/kalpana-logo.jpg" alt="Kalpana Traders" className="h-12 w-auto max-w-[150px] rounded-lg bg-white object-contain p-1" />
+          <p className="px-1 text-[10px] text-sky-200/80">SPARS ERP</p>
+        </Link>
         <button type="button" className="ml-auto rounded-full p-1 text-sky-100 lg:hidden" onClick={onClose}>
           <X size={16} />
         </button>

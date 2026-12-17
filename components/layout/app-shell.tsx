@@ -20,7 +20,6 @@ import {
   FolderOpen,
   IndianRupee,
   LayoutDashboard,
-  HelpCircle,
   LogOut,
   Menu,
   Plus,
@@ -182,6 +181,28 @@ function initials(name?: string) {
   return ((parts[0]?.[0] || "S") + (parts[1]?.[0] || "")).toUpperCase();
 }
 
+const CRM_SEARCH = ["admin", "md", "sales", "manager", "digital_marketing", "counselling"];
+
+function searchPath(role: string, query: string) {
+  const term = query.trim();
+  if (role === "hr") return term ? `/hr/employees?q=${encodeURIComponent(term)}` : "/hr/employees";
+  if (CRM_SEARCH.includes(role)) return term ? `/crm/leads?q=${encodeURIComponent(term)}` : "/crm/leads";
+  if (role === "accountant") return term ? `/invoices?q=${encodeURIComponent(term)}` : "/invoices";
+  return "/attendance";
+}
+
+function schedulePath(role: string) {
+  if (role === "admin") return "/calendar";
+  if (role === "sales" || role === "counselling" || role === "manager" || role === "md") return "/crm/followups";
+  return "/attendance";
+}
+
+function createPath(role: string) {
+  if (role === "sales" || role === "counselling" || role === "digital_marketing" || role === "manager") return "/crm/leads/new";
+  if (role === "admin" || role === "accountant") return "/invoices/new";
+  return "";
+}
+
 function navLabel(item: NavItem, role: string) {
   if (role === "sales" && item.salesLabel) return item.salesLabel;
   if (role === "accountant" && item.accountantLabel) return item.accountantLabel;
@@ -296,12 +317,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const hrMode = user.role === "hr";
   const width = collapsed ? "lg:w-[80px]" : "lg:w-[240px]";
-  const createHref =
-    user.role === "sales" || user.role === "counselling" || user.role === "digital_marketing"
-      ? "/crm/leads/new"
-      : user.role === "hr"
-        ? "/hr"
-        : "/invoices/new";
+  const createHref = createPath(user.role);
+  const searchPlaceholder = hrMode ? "Search employee, ID, department…" : user.role === "accountant" ? "Search PI or customer…" : CRM_SEARCH.includes(user.role) ? "Search leads, mobile, company…" : "Open attendance";
   const shortcuts = [
     { href: "/crm/leads/new", label: "New lead", tone: "bg-emerald-400", roles: ["admin", "sales", "manager", "digital_marketing", "counselling"] },
     { href: "/hr", label: "Leave requests", tone: "bg-rose-400", roles: ["admin", "hr", "manager", "sales", "accountant", "technician"] },
@@ -310,26 +327,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={hrMode ? "min-h-screen bg-[#eef3f8]" : "sky-shell min-h-screen p-2 sm:p-3 lg:p-4"}>
-      <div className={hrMode ? "flex min-h-screen" : "relative mx-auto flex min-h-[calc(100vh-1rem)] max-w-[1600px] overflow-hidden rounded-[28px] bg-white/55 shadow-soft backdrop-blur-xl dark:bg-slate-900/70 lg:min-h-[calc(100vh-2rem)]"}>
+      <div className={hrMode ? "flex min-h-screen" : "relative mx-auto flex min-h-[calc(100vh-1rem)] max-w-[1600px] overflow-hidden rounded-[28px] border border-slate-200 bg-white/70 shadow-soft dark:border-slate-700 dark:bg-slate-900/70 lg:min-h-[calc(100vh-2rem)]"}>
         {hrMode ? (
           <HrSidebar user={user} pathname={pathname} open={open} onClose={() => setOpen(false)} />
         ) : (
         <aside
           className={cn(
-            "fixed inset-y-2 left-2 z-40 flex w-64 shrink-0 flex-col rounded-[24px] border border-white/70 bg-white/90 shadow-card backdrop-blur-xl transition-transform dark:border-slate-800 dark:bg-slate-900/95 lg:static lg:inset-auto lg:h-auto lg:self-stretch lg:rounded-none lg:border-0 lg:border-r lg:border-white/60 lg:bg-white/80 lg:shadow-none",
+            "fixed inset-y-2 left-2 z-40 flex w-64 shrink-0 flex-col rounded-[24px] border border-slate-200 bg-white shadow-card transition-transform dark:border-slate-700 dark:bg-slate-900 lg:static lg:inset-auto lg:h-auto lg:self-stretch lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:shadow-none",
             width,
             open ? "translate-x-0" : "-translate-x-[120%] lg:translate-x-0"
           )}
         >
-          <div className={cn("flex h-16 shrink-0 items-center gap-3 px-4", collapsed && "lg:justify-center lg:px-2")}>
-            <img src="/kalpana-logo.jpg" alt="Kalpana Traders" className="h-10 w-10 rounded-2xl bg-white object-contain p-0.5 shadow-sm" />
-            {(!collapsed || open) && (
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-navy">Kalpana Traders</p>
-                <p className="text-[10px] font-medium text-slate-400">SPARS ERP</p>
-              </div>
-            )}
-            <button className="ml-auto rounded-full p-1 text-slate-400 lg:hidden" onClick={() => setOpen(false)}><X size={16} /></button>
+          <div className={cn("flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 py-3 dark:border-slate-700", collapsed && "lg:justify-center lg:px-2")}>
+            <Link href={homePath(user.role)} onClick={() => setOpen(false)} title="Home" className="min-w-0">
+              <img
+                src="/kalpana-logo.jpg"
+                alt="Kalpana Traders"
+                className={cn(
+                  "h-14 w-auto max-w-[168px] object-contain",
+                  collapsed && !open && "lg:h-10 lg:w-10 lg:max-w-none lg:rounded-xl lg:object-cover lg:object-top"
+                )}
+              />
+              {(!collapsed || open) && <p className="px-1 text-[10px] font-semibold tracking-[0.16em] text-slate-400">SPARS ERP</p>}
+            </Link>
+            <button type="button" className="ml-auto rounded-full border border-slate-200 p-1 text-slate-400 lg:hidden" onClick={() => setOpen(false)}><X size={16} /></button>
           </div>
           <nav className="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
             {groups.map((group) => {
@@ -358,18 +379,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         return (
                           <div key={item.href}>
                             {kids.length > 0 && (!collapsed || open) ? (
-                              <button
-                                type="button"
-                                onClick={() => setOpenMenus((prev) => ({ ...prev, [item.href]: !(prev[item.href] ?? childActive) }))}
-                                className={cn(
-                                  "flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-[13px] font-medium",
-                                  active ? "bg-navy text-white shadow-sm" : "text-slate-600 hover:bg-sky-50 hover:text-navy"
-                                )}
-                              >
-                                <Icon size={16} className="shrink-0" />
-                                <span className="min-w-0 flex-1 truncate text-left">{navLabel(item, user.role)}</span>
-                                <ChevronDown size={14} className={cn("shrink-0 opacity-70", subOpen && "rotate-180")} />
-                              </button>
+                              <div className={cn("flex items-center rounded-2xl", active ? "bg-navy text-white shadow-sm" : "text-slate-600 hover:bg-sky-50 hover:text-navy")}>
+                                <Link
+                                  href={item.href}
+                                  onClick={() => {
+                                    setOpen(false);
+                                    setOpenMenus((prev) => ({ ...prev, [item.href]: true }));
+                                  }}
+                                  className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-[13px] font-medium"
+                                >
+                                  <Icon size={16} className="shrink-0" />
+                                  <span className="truncate">{navLabel(item, user.role)}</span>
+                                </Link>
+                                <button
+                                  type="button"
+                                  aria-label={`${navLabel(item, user.role)} menu`}
+                                  onClick={() => setOpenMenus((prev) => ({ ...prev, [item.href]: !(prev[item.href] ?? childActive) }))}
+                                  className="px-2 py-2"
+                                >
+                                  <ChevronDown size={14} className={cn("shrink-0 opacity-70", subOpen && "rotate-180")} />
+                                </button>
+                              </div>
                             ) : (
                               <Link
                                 href={item.href}
@@ -450,18 +480,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </p>
                 </div>
                 <button
-                  className="rounded-full p-1.5 text-slate-400 hover:bg-white"
+                  type="button"
+                  className="rounded-full border border-transparent p-1.5 text-slate-400 hover:border-slate-200 hover:bg-white"
                   onClick={() => { clearSession(); router.replace("/"); }}
                   title="Sign out"
                 >
                   <LogOut size={14} />
                 </button>
               </div>
-            )}
-            {(!collapsed || open) && (
-              <Link href="/dashboard" className="mt-2 flex items-center gap-2 px-2 py-1 text-xs text-slate-400 hover:text-navy">
-                <HelpCircle size={12} /> Help Center
-              </Link>
             )}
           </div>
         </aside>
@@ -471,9 +497,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className={cn("sticky top-0 z-30 shrink-0 border-b px-4 py-3 md:px-6", hrMode ? "border-slate-200 bg-white" : "border-white/50 bg-white/40 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/40")}>
+          <header className={cn("sticky top-0 z-30 shrink-0 border-b border-slate-200 bg-white/90 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/90 md:px-6", hrMode && "bg-white")}>
             <div className="flex h-10 items-center gap-3">
-              <button className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/90 shadow-sm lg:hidden" onClick={() => setOpen(true)}>
+              <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm lg:hidden" onClick={() => setOpen(true)}>
                 <Menu size={18} />
               </button>
               <div className="flex min-w-0 shrink-0 items-center gap-3">
@@ -491,21 +517,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="relative mx-auto hidden min-w-0 max-w-md flex-1 md:block"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  router.push(q.trim() ? (hrMode ? `/hr/employees?q=${encodeURIComponent(q.trim())}` : `/crm/leads?q=${encodeURIComponent(q.trim())}`) : (hrMode ? "/hr/employees" : "/crm/leads"));
+                  router.push(searchPath(user.role, q));
                 }}
               >
                 <Search size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder={hrMode ? "Search employee, ID, department…" : "Search leads…"}
-                  className="h-10 w-full rounded-full border-0 bg-white/90 pl-9 pr-3 text-sm text-ink shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-electric/30"
+                  placeholder={searchPlaceholder}
+                  className="h-10 w-full rounded-full border border-slate-200 bg-white pl-9 pr-3 text-sm text-ink shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-electric/30"
                 />
               </form>
               <div className="ml-auto flex h-10 shrink-0 items-center gap-2">
                 <PageRefreshButton onRefresh={() => setPageTick((t) => t + 1)} />
                 <HeaderPunch />
-                <Link href="/notifications" className="relative inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/90 shadow-sm">
+                <Link href="/notifications" title="Notifications" className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm">
                   <Bell size={15} />
                   {unread > 0 && (
                     <span className="absolute -right-0.5 -top-0.5 min-w-[16px] rounded-full bg-rose-500 px-1 text-center text-[10px] font-bold leading-4 text-white">
@@ -514,13 +540,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
                 </Link>
                 {!hrMode && (
-                <Link href="/calendar" className="hidden h-10 items-center rounded-full bg-white/90 px-3 text-xs font-semibold text-navy shadow-sm sm:inline-flex">
+                <Link href={schedulePath(user.role)} className="hidden h-10 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-navy shadow-sm sm:inline-flex">
                   <CalendarDays size={14} className="mr-1.5" /> Schedule
                 </Link>
                 )}
                 <ThemeToggle />
-                {!hrMode && (
-                <Link href={createHref} className="hidden h-10 items-center rounded-full bg-electric px-4 text-xs font-bold text-white shadow-sm sm:inline-flex">
+                {!hrMode && createHref && (
+                <Link href={createHref} className="hidden h-10 items-center rounded-full border border-electric bg-electric px-4 text-xs font-bold text-white shadow-sm sm:inline-flex">
                   <Plus size={14} className="mr-1.5" /> Create
                 </Link>
                 )}
@@ -539,15 +565,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               className="relative mt-2 md:hidden"
               onSubmit={(e) => {
                 e.preventDefault();
-                router.push(q.trim() ? `/crm/leads?q=${encodeURIComponent(q.trim())}` : "/crm/leads");
+                router.push(searchPath(user.role, q));
               }}
             >
               <Search size={14} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Search leads…"
-                className="h-10 w-full rounded-full border-0 bg-white/90 pl-9 pr-3 text-sm text-ink shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-electric/30"
+                placeholder={searchPlaceholder}
+                className="h-10 w-full rounded-full border border-slate-200 bg-white pl-9 pr-3 text-sm text-ink shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-electric/30"
               />
             </form>
             {!hrMode && (

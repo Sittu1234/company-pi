@@ -1,7 +1,9 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CloudUpload, Download, FileSpreadsheet, History, PencilLine, Plus, ShieldCheck, Trash2, Upload, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label, Select } from "@/components/ui/input";
@@ -20,15 +22,15 @@ type GridRow = {
   product_interest: string;
 };
 
-const COLS: { key: keyof GridRow; label: string; width: string }[] = [
-  { key: "company_name", label: "Name / Company", width: "min-w-[180px]" },
-  { key: "contact_person", label: "Contact", width: "min-w-[140px]" },
-  { key: "mobile", label: "Mobile", width: "min-w-[120px]" },
-  { key: "email", label: "Email", width: "min-w-[180px]" },
-  { key: "city", label: "City", width: "min-w-[120px]" },
-  { key: "state", label: "State", width: "min-w-[150px]" },
-  { key: "address", label: "Address", width: "min-w-[200px]" },
-  { key: "product_interest", label: "Product / Course", width: "min-w-[150px]" },
+const COLS: { key: keyof GridRow; label: string; placeholder: string; width: string }[] = [
+  { key: "company_name", label: "Name / Company *", placeholder: "Enter name / company", width: "min-w-[180px]" },
+  { key: "contact_person", label: "Contact Person", placeholder: "Enter contact person", width: "min-w-[160px]" },
+  { key: "mobile", label: "Mobile *", placeholder: "Enter mobile number", width: "min-w-[150px]" },
+  { key: "email", label: "Email", placeholder: "Enter email (optional)", width: "min-w-[180px]" },
+  { key: "city", label: "City", placeholder: "Enter city", width: "min-w-[130px]" },
+  { key: "state", label: "State", placeholder: "Select state", width: "min-w-[150px]" },
+  { key: "address", label: "Address", placeholder: "Enter address", width: "min-w-[180px]" },
+  { key: "product_interest", label: "Product", placeholder: "Enter product (optional)", width: "min-w-[150px]" },
 ];
 
 function emptyRow(): GridRow {
@@ -58,7 +60,9 @@ export default function BulkAddPage() {
   const [source, setSource] = useState("direct");
   const [campaign, setCampaign] = useState("");
   const [assigned, setAssigned] = useState("");
-  const [rows, setRows] = useState<GridRow[]>(() => makeRows(50));
+  const [rows, setRows] = useState<GridRow[]>(() => makeRows(10));
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState({ r: 0, c: 0 });
   const [mode, setMode] = useState<"grid" | "file">("grid");
@@ -196,7 +200,8 @@ export default function BulkAddPage() {
         router.push("/crm/leads");
       } else {
         toast.success(`${created} leads save ho gayi`);
-        setRows(makeRows(50));
+        setRows(makeRows(10));
+        setPicked(new Set());
         router.push("/crm/leads");
       }
     } catch (err) {
@@ -256,24 +261,79 @@ export default function BulkAddPage() {
     }
   }
 
+  function addRows() {
+    setRows((current) => (current.length >= 500 ? current : [...current, ...makeRows(Math.min(10, 500 - current.length))]));
+  }
+
+  function clearAll() {
+    if (picked.size) {
+      setRows((current) => current.map((row, index) => (picked.has(index) ? emptyRow() : row)));
+      setPicked(new Set());
+      return;
+    }
+    setRows(makeRows(10));
+  }
+
+  function downloadSample() {
+    const slug = cats.find((c) => String(c.id) === category)?.slug;
+    if (!slug) {
+      toast.error("Select a product category first");
+      return;
+    }
+    downloadFile(`/api/erp/leads/import_template/?category=${slug}`, `${slug}-leads-template.xlsx`);
+  }
+
+  const allPicked = rows.length > 0 && rows.every((_, index) => picked.has(index));
+
   return (
     <form onSubmit={save} className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-navy dark:text-white">Bulk Add Leads</h1>
-          <p className="text-sm text-slate-500">
-            Editable table (up to 500 rows) or Excel/CSV upload with preview. Saves through the backend API.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div className="flex items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2f6fed] text-white"><CloudUpload size={22} /></span>
+          <div>
+            <h1 className="text-xl font-bold text-[#16324f]">Bulk Add Leads</h1>
+            <p className="text-sm text-slate-500">Add multiple leads at once using a table or by importing an Excel/CSV file. You can edit the data before saving.</p>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <Button type="button" variant={mode === "grid" ? "default" : "outline"} onClick={() => setMode("grid")}>Table</Button>
-          <Button type="button" variant={mode === "file" ? "default" : "outline"} onClick={() => setMode("file")}>Excel / CSV</Button>
-          {mode === "grid" && (
-            <>
-              <Button type="button" variant="outline" onClick={() => setRows((r) => (r.length >= 500 ? r : [...r, ...makeRows(Math.min(10, 500 - r.length))]))}>+ 10 rows</Button>
-              <Button type="submit" disabled={busy}>{busy ? "Saving…" : `Save ${filled} leads`}</Button>
-            </>
-          )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant={mode === "grid" ? "default" : "outline"} onClick={() => setMode("grid")}><FileSpreadsheet size={15} /> Table</Button>
+          <Button type="button" variant={mode === "file" ? "default" : "outline"} onClick={() => setMode("file")}><Upload size={15} /> Excel / CSV</Button>
+          <Link href="/crm/imports" className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600"><History size={15} /> Upload History</Link>
+        </div>
+      </div>
+
+      <div className="grid gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm lg:grid-cols-4">
+        <div className="flex gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-xs font-bold text-emerald-700">XLS</span>
+          <div>
+            <p className="text-sm font-bold text-[#16324f]">Import Leads via Excel / CSV</p>
+            <p className="text-xs text-slate-500">Download the sample file, fill your data and upload.</p>
+            <div className="mt-2 flex gap-2">
+              <Button type="button" variant="outline" onClick={downloadSample}><Download size={14} /> Download Sample</Button>
+              <Button type="button" onClick={() => { setMode("file"); setTimeout(() => fileRef.current?.click(), 0); }}><Upload size={14} /> Upload File</Button>
+            </div>
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><Zap size={18} /></span>
+          <div>
+            <p className="text-sm font-bold text-[#16324f]">Up to 500 rows</p>
+            <p className="text-xs text-slate-500">Import or add up to 500 leads at a time.</p>
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><PencilLine size={18} /></span>
+          <div>
+            <p className="text-sm font-bold text-[#16324f]">Edit Before Save</p>
+            <p className="text-xs text-slate-500">Review and modify data in the table.</p>
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><ShieldCheck size={18} /></span>
+          <div>
+            <p className="text-sm font-bold text-[#16324f]">Safe & Secure</p>
+            <p className="text-xs text-slate-500">Data is saved through the backend API.</p>
+          </div>
         </div>
       </div>
 
@@ -281,12 +341,12 @@ export default function BulkAddPage() {
         <div>
           <Label>Category *</Label>
           <Select value={category} onChange={(e) => setCategory(e.target.value)} required>
-            <option value="">Select</option>
+            <option value="">Select Category</option>
             {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
         </div>
         <div>
-          <Label>Lead source</Label>
+          <Label>Lead Source</Label>
           <Select value={source} onChange={(e) => setSource(e.target.value)}>
             {sources.map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
           </Select>
@@ -299,7 +359,7 @@ export default function BulkAddPage() {
           </Select>
         </div>
         <div>
-          <Label>Assign to</Label>
+          <Label>Assign To</Label>
           <Select value={assigned} onChange={(e) => setAssigned(e.target.value)}>
             <option value="">Unassigned</option>
             {team.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -312,21 +372,14 @@ export default function BulkAddPage() {
           <div className="flex flex-wrap items-end gap-3">
             <div>
               <Label>Excel / CSV file</Label>
-              <input type="file" accept=".xlsx,.csv" onChange={(e) => { setFile(e.target.files?.[0] || null); setPreview(null); }} />
+              <input ref={fileRef} type="file" accept=".xlsx,.csv" onChange={(e) => { setFile(e.target.files?.[0] || null); setPreview(null); setMode("file"); }} />
             </div>
             <Select value={dupMode} onChange={(e) => setDupMode(e.target.value)} className="w-44">
               <option value="skip">Skip duplicates</option>
               <option value="update">Update existing (admin)</option>
               <option value="create_new">Import as new (admin)</option>
             </Select>
-            <Button type="button" variant="outline" onClick={() => {
-              const slug = cats.find((c) => String(c.id) === category)?.slug;
-              if (!slug) {
-                toast.error("Select a product category first");
-                return;
-              }
-              downloadFile(`/api/erp/leads/import_template/?category=${slug}`, `${slug}-leads-template.xlsx`);
-            }}>Download template</Button>
+            <Button type="button" variant="outline" onClick={downloadSample}>Download Sample</Button>
             <Button type="button" onClick={previewFile} disabled={busy}>Preview</Button>
             {preview && <Button type="button" onClick={confirmFile} disabled={busy}>Confirm import</Button>}
           </div>
@@ -354,40 +407,56 @@ export default function BulkAddPage() {
         </div>
       )}
 
-      {mode === "grid" && <p className="text-xs text-slate-500">{filled} rows filled · max 500 · Enter for next row · Excel paste supported</p>}
+      {mode === "grid" && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-slate-500">{filled} rows filled · Max 500 rows</p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={addRows}><Plus size={14} /> Add 10 Rows</Button>
+            <Button type="button" variant="outline" onClick={clearAll}><Trash2 size={14} /> Clear All</Button>
+            <Button type="submit" disabled={busy}>{busy ? "Saving…" : `Save ${filled} Leads`}</Button>
+          </div>
+        </div>
+      )}
 
       {mode === "grid" && (
       <div className="table-wrap max-h-[70vh]">
-        <table className="excel-sheet" onPaste={onPaste}>
-          <thead>
+        <table className="w-full text-sm" onPaste={onPaste}>
+          <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-400">
             <tr>
-              <th className="w-10">#</th>
+              <th className="w-10 px-3 py-3">
+                <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((_, index) => index)))} aria-label="Select all rows" />
+              </th>
+              <th className="px-3 py-3">#</th>
               {COLS.map((c) => (
-                <th key={c.key}>{c.label}</th>
+                <th key={c.key} className="px-3 py-3">{c.label}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {rows.map((row, r) => (
-              <tr key={r}>
-                <td className="bg-slate-50 text-center text-slate-400">{r + 1}</td>
+              <tr key={r} className="border-t border-slate-100">
+                <td className="px-3 py-2">
+                  <input type="checkbox" checked={picked.has(r)} onChange={() => setPicked((prev) => { const next = new Set(prev); if (next.has(r)) next.delete(r); else next.add(r); return next; })} aria-label={`Select row ${r + 1}`} />
+                </td>
+                <td className="px-3 py-2 text-center text-slate-400">{r + 1}</td>
                 {COLS.map((col, c) => (
-                  <td key={col.key} className={`p-0 ${col.width}`}>
+                  <td key={col.key} className={`px-2 py-2 ${col.width}`}>
                     {col.key === "state" ? (
                       <select
                         id={`cell-${r}-${c}`}
-                        className="h-8 w-full bg-transparent px-1 outline-none"
+                        className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none"
                         value={row.state}
                         onFocus={() => setActive({ r, c })}
                         onChange={(e) => setCell(r, "state", e.target.value)}
                       >
-                        <option value=""> </option>
+                        <option value="">Select state</option>
                         {INDIAN_STATES.map((s) => <option key={s}>{s}</option>)}
                       </select>
                     ) : (
                       <input
                         id={`cell-${r}-${c}`}
-                        className="h-8 w-full bg-transparent px-1 outline-none"
+                        placeholder={col.placeholder}
+                        className="h-9 w-full rounded-lg border border-slate-200 px-2 text-sm outline-none"
                         value={row[col.key]}
                         onFocus={() => setActive({ r, c })}
                         onChange={(e) => setCell(r, col.key, e.target.value)}
@@ -403,11 +472,6 @@ export default function BulkAddPage() {
       </div>
       )}
 
-      {mode === "grid" && (
-        <div className="flex justify-end">
-          <Button type="submit" disabled={busy}>{busy ? "Saving…" : `Save ${filled} leads`}</Button>
-        </div>
-      )}
     </form>
   );
 }

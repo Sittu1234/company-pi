@@ -35,7 +35,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <header className="erp-gradient text-white">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-4">
-          <img src="/kalpana-logo.jpg" alt="Kalpana" className="h-10 w-10 rounded-lg bg-white object-contain p-0.5" />
+          <Link href="/portal"><img src="/kalpana-logo.jpg" alt="Kalpana Traders" className="h-12 w-auto max-w-[140px] rounded-lg bg-white object-contain p-1" /></Link>
           <div>
             <p className="font-extrabold">Kalpana Traders · Dealer Portal</p>
             <p className="text-xs text-blue-100">Products · Catalog · PI · Support · Warranty</p>

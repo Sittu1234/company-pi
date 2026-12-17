@@ -36,7 +36,8 @@ export default function DealerLoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6 dark:bg-slate-950">
-      <form onSubmit={onSubmit} className="w-full max-w-md rounded-2xl bg-white p-8 shadow-card dark:bg-slate-900">
+      <form onSubmit={onSubmit} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-card dark:border-slate-700 dark:bg-slate-900">
+        <Link href="/"><img src="/kalpana-logo.jpg" alt="Kalpana Traders" className="mb-4 h-16 w-auto object-contain" /></Link>
         <p className="text-xs font-semibold uppercase tracking-wide text-electric">Dealer portal</p>
         <h1 className="mt-1 text-2xl font-extrabold">Kalpana Traders</h1>
         <p className="mt-1 text-sm text-slate-500">Sign in with the email shared by the company.</p>

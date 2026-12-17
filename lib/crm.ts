@@ -217,6 +217,7 @@ export type SalesPerfRow = {
   lost: number;
   total_calls: number;
   connected_calls: number;
+  call_daily?: { date: string; total: number; connected: number }[];
   not_connected_calls: number;
   interested_calls?: number;
   callback_calls?: number;

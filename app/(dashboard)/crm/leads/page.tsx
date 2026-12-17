@@ -2,22 +2,52 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Download, Pencil, Phone, Plus, Target, Trophy, Users } from "lucide-react";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { toast } from "sonner";
-import { CategoryFilter } from "@/components/crm/category-filter";
-import { ExcelSheet, prettyHeader, type SheetColumn } from "@/components/crm/excel-sheet";
 import { api, downloadFile } from "@/lib/api";
 import { BusinessCategory, Campaign, canAssignLeads } from "@/lib/crm";
 import { getStoredUser, isCounselling, isSales } from "@/lib/auth";
 import { LEAD_HEATS, LEAD_SOURCES, LEAD_STATUSES, type Lead } from "@/lib/enterprise";
 import { Paginated, User } from "@/lib/types";
-import { formatDate, formatDateTime } from "@/lib/utils";
-import { PageHeader, StatCard } from "@/components/ui/page";
+import { formatDate } from "@/lib/utils";
+import { PageHeader } from "@/components/ui/page";
 
 type DateRow = { date: string; count: number; related: string };
+type CatCount = { name: string; count: number };
+
+const CAT_COLORS = ["#2563eb", "#22c55e", "#a855f7", "#f59e0b", "#ec4899", "#94a3b8", "#06b6d4", "#ef4444"];
+
+function sourceLabel(value: string) {
+  return LEAD_SOURCES.find(([key]) => key === value)?.[1] || value || "—";
+}
+
+function statusLabel(value: string) {
+  return LEAD_STATUSES.find(([key]) => key === value)?.[1] || value || "—";
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  new: "#3b82f6",
+  contacted: "#a78bfa",
+  interested: "#22c55e",
+  follow_up: "#f59e0b",
+  negotiation: "#ec4899",
+  won: "#ef4444",
+  lost: "#b91c1c",
+};
+
+const STATUS_PILL: Record<string, string> = {
+  new: "bg-emerald-50 text-emerald-600",
+  contacted: "bg-violet-50 text-violet-700",
+  interested: "bg-green-50 text-green-700",
+  follow_up: "bg-amber-50 text-amber-700",
+  negotiation: "bg-orange-50 text-orange-700",
+  won: "bg-emerald-100 text-emerald-800",
+  lost: "bg-rose-50 text-rose-600",
+};
 
 function isoDay(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -25,20 +55,27 @@ function isoDay(d: Date) {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function groupFromLeads(leads: Lead[]): DateRow[] {
+function summarizeLeads(leads: Lead[]) {
   const map = new Map<string, { count: number; cats: Record<string, number>; sources: Record<string, number> }>();
+  const cats: Record<string, number> = {};
+  const statuses: Record<string, number> = {};
+  let won = 0;
   for (const l of leads) {
+    const statusKey = l.status || "new";
+    statuses[statusKey] = (statuses[statusKey] || 0) + 1;
+    if (statusKey === "won") won += 1;
+    const cat = l.category_name || "No category";
+    cats[cat] = (cats[cat] || 0) + 1;
     const date = (l.created_at || "").slice(0, 10);
     if (!date) continue;
     const cur = map.get(date) || { count: 0, cats: {}, sources: {} };
     cur.count += 1;
-    const cat = l.category_name || "No category";
     const src = l.source || "other";
     cur.cats[cat] = (cur.cats[cat] || 0) + 1;
     cur.sources[src] = (cur.sources[src] || 0) + 1;
     map.set(date, cur);
   }
-  return [...map.entries()]
+  const dates: DateRow[] = [...map.entries()]
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([date, v]) => ({
       date,
@@ -48,6 +85,10 @@ function groupFromLeads(leads: Lead[]): DateRow[] {
         ...Object.entries(v.sources).map(([k, n]) => `${k} (${n})`),
       ].join(" · "),
     }));
+  const categories: CatCount[] = Object.entries(cats)
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
+  return { dates, categories, won, statuses };
 }
 
 export default function AllLeadsRoute() {
@@ -81,6 +122,11 @@ function AllLeadsPage() {
   const [bulkStatus, setBulkStatus] = useState("");
   const [bulkAssignee, setBulkAssignee] = useState("");
   const [byDate, setByDate] = useState<DateRow[]>([]);
+  const [catBreakdown, setCatBreakdown] = useState<CatCount[]>([]);
+  const [wonCount, setWonCount] = useState(0);
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  const [summaryComplete, setSummaryComplete] = useState(false);
+  const [chartWindow, setChartWindow] = useState<"all" | "30">("all");
   const [calCursor, setCalCursor] = useState(() => {
     const n = new Date();
     return new Date(n.getFullYear(), n.getMonth(), 1);
@@ -120,11 +166,23 @@ function AllLeadsPage() {
 
   function loadSummary(cat = slug) {
     const params = personal ? paramsFor(1, cat, { dateFrom: "", dateTo: "" }) : paramsFor(1, cat);
+    params.set("page", "1");
     params.set("page_size", "500");
-    api<{ by_date: DateRow[] }>(`/api/erp/leads/added_summary/?${params}`)
-      .then((d) => setByDate(d.by_date || []))
+    api<Paginated<Lead>>(`/api/erp/leads/?${params}`)
+      .then((d) => {
+        const summary = summarizeLeads(d.results);
+        setByDate(summary.dates);
+        setCatBreakdown(summary.categories);
+        setWonCount(summary.won);
+        setStatusCounts(summary.statuses);
+        setSummaryComplete(d.results.length >= d.count);
+      })
       .catch(() => {
-        api<Paginated<Lead>>(`/api/erp/leads/?${params}`).then((d) => setByDate(groupFromLeads(d.results)));
+        setByDate([]);
+        setCatBreakdown([]);
+        setWonCount(0);
+        setStatusCounts({});
+        setSummaryComplete(false);
       });
   }
 
@@ -189,15 +247,52 @@ function AllLeadsPage() {
     }
   }
 
-  const extraKeys = useMemo(() => {
-    const keys = new Set<string>();
-    rows.forEach((l) => Object.keys(l.category_data || {}).forEach((k) => keys.add(k)));
-    return [...keys];
-  }, [rows]);
-
   const todayKey = isoDay(new Date());
+  const yesterdayDate = new Date();
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+  const yesterdayKey = isoDay(yesterdayDate);
   const todayCount = byDate.find((r) => r.date === todayKey)?.count || 0;
+  const yesterdayCount = byDate.find((r) => r.date === yesterdayKey)?.count || 0;
+  const todayDelta = yesterdayCount ? Math.round(((todayCount - yesterdayCount) / yesterdayCount) * 100) : null;
+  const weekAgo = new Date();
+  weekAgo.setDate(weekAgo.getDate() - 6);
+  const prevWeekEnd = new Date();
+  prevWeekEnd.setDate(prevWeekEnd.getDate() - 7);
+  const prevWeekStart = new Date();
+  prevWeekStart.setDate(prevWeekStart.getDate() - 13);
+  const thisWeekCount = byDate.filter((row) => row.date >= isoDay(weekAgo) && row.date <= todayKey).reduce((sum, row) => sum + row.count, 0);
+  const lastWeekCount = byDate.filter((row) => row.date >= isoDay(prevWeekStart) && row.date <= isoDay(prevWeekEnd)).reduce((sum, row) => sum + row.count, 0);
+  const weekDelta = lastWeekCount ? Math.round(((thisWeekCount - lastWeekCount) / lastWeekCount) * 100) : null;
+  const statusLegend = LEAD_STATUSES.map(([key, label]) => ({
+    key,
+    label,
+    count: statusCounts[key] || 0,
+    color: STATUS_COLORS[key] || "#94a3b8",
+  }));
+  const statusTotal = statusLegend.reduce((sum, row) => sum + row.count, 0);
+  let statusCursor = 0;
+  const statusGradient = statusLegend.filter((row) => row.count > 0).map((row) => {
+    const start = statusCursor;
+    statusCursor += statusTotal ? (row.count / statusTotal) * 100 : 0;
+    return `${row.color} ${start}% ${statusCursor}%`;
+  }).join(", ");
   const totalInView = byDate.reduce((s, r) => s + r.count, 0);
+  const conversion = summaryComplete && count ? Math.round((wonCount / count) * 1000) / 10 : null;
+  const chartRows = [...byDate]
+    .filter((row) => chartWindow === "all" || row.date >= isoDay(new Date(Date.now() - 29 * 86400000)))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((row) => ({ ...row, label: formatDate(row.date).replace(/ 20\d\d$/, "") }));
+  const donutTotal = catBreakdown.reduce((sum, row) => sum + row.count, 0);
+  const categoryLegend = [
+    ...cats.filter((c) => c.is_active).map((c) => ({ name: c.name, count: catBreakdown.find((row) => row.name === c.name)?.count || 0 })),
+    ...catBreakdown.filter((row) => !cats.some((c) => c.name === row.name)).map((row) => ({ name: row.name, count: row.count })),
+  ].map((row, index) => ({ ...row, color: CAT_COLORS[index % CAT_COLORS.length] }));
+  let donutCursor = 0;
+  const donutGradient = categoryLegend.filter((row) => row.count > 0).map((row) => {
+    const start = donutCursor;
+    donutCursor += donutTotal ? (row.count / donutTotal) * 100 : 0;
+    return `${row.color} ${start}% ${donutCursor}%`;
+  }).join(", ");
   const pickedDate = dateFrom && dateFrom === dateTo ? dateFrom : "";
   const assignedMap = useMemo(() => Object.fromEntries(byDate.map((r) => [r.date, r.count])), [byDate]);
   const calCells = useMemo(() => {
@@ -221,104 +316,77 @@ function AllLeadsPage() {
     load(1, slug, { dateFrom: next, dateTo: next });
   }
 
-  const columns: SheetColumn[] = personal
-    ? [
-        { key: "lead_number", label: "Lead ID" },
-        { key: "created_at", label: "Assigned" },
-        { key: "company_name", label: "Customer" },
-        { key: "mobile", label: "Mobile" },
-        { key: "category_name", label: "Category" },
-        { key: "source", label: "Source" },
-        { key: "status", label: "Status" },
-      ]
-    : [
-        { key: "lead_number", label: "Lead ID" },
-        { key: "created_at", label: "Date added" },
-        { key: "company_name", label: "Company / Customer" },
-        { key: "contact_person", label: "Contact" },
-        { key: "mobile", label: "Mobile" },
-        { key: "whatsapp", label: "WhatsApp" },
-        { key: "email", label: "Email" },
-        { key: "city", label: "City" },
-        { key: "state", label: "State" },
-        { key: "category_name", label: "Category" },
-        { key: "source", label: "Source" },
-        { key: "campaign_name", label: "Campaign" },
-        { key: "status", label: "Status" },
-        { key: "heat", label: "Priority" },
-        { key: "priority_score", label: "Score" },
-        { key: "assigned_to_name", label: "Assigned" },
-        { key: "created_by_name", label: "Added by" },
-        { key: "product_interest", label: "Product Interest" },
-        ...extraKeys.map((key) => ({ key: `c.${key}`, label: prettyHeader(key) })),
-      ];
-
-  const sheetRows = rows.map((l) => {
-    const row: Record<string, string | number | null | undefined> = {
-      id: l.id,
-      lead: l.id,
-      lead_number: l.lead_number,
-      created_at: formatDateTime(l.assigned_at || l.created_at),
-      company_name: l.company_name,
-      contact_person: l.contact_person,
-      mobile: l.mobile,
-      whatsapp: l.whatsapp,
-      email: l.email,
-      city: l.city,
-      state: l.state,
-      category_name: l.category_name,
-      source: l.source,
-      campaign_name: l.campaign_name,
-      status: l.status,
-      heat: l.heat,
-      priority_score: l.priority_score,
-      assigned_to_name: l.assigned_to_name,
-      created_by_name: l.created_by_name,
-      product_interest: l.product_interest,
-    };
-    Object.entries(l.category_data || {}).forEach(([k, v]) => {
-      row[`c.${k}`] = v;
-    });
-    return row;
-  });
-
   return (
     <div className="space-y-5">
       <PageHeader
         title={personal ? "My Leads" : "All Leads"}
-        description={personal ? `${count} leads assigned to you. Red dates on the calendar have assignments.` : `${count} records. Filter by category, source, employee and date.`}
+        description={personal ? `${count} leads assigned to you. Red dates on the calendar have assignments.` : "Manage and track all your business leads in one place."}
         actions={
           <>
-            {!personal && <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Export Excel</Button>}
-            <Link href="/crm/leads/new"><Button>Add lead</Button></Link>
+            {!personal && <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}><Download size={15} /> Export Excel</Button>}
+            <Link href="/crm/leads/new"><Button><Plus size={15} /> Add Lead</Button></Link>
           </>
         }
       />
 
       {personal ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <StatCard label="Assigned today" value={todayCount} />
-          <StatCard label="Assigned to me" value={totalInView || count} />
+          {[
+            { label: "Assigned Today", value: todayCount, hint: todayDelta === null ? `${yesterdayCount} yesterday` : `${todayDelta > 0 ? "+" : ""}${todayDelta}% vs yesterday`, icon: Users, tint: "bg-blue-50 text-blue-600", up: todayDelta === null || todayDelta >= 0 },
+            { label: "Assigned to Me", value: totalInView || count, hint: weekDelta === null ? `${lastWeekCount} last week` : `${weekDelta > 0 ? "+" : ""}${weekDelta}% vs last week`, icon: ClipboardList, tint: "bg-violet-50 text-violet-600", up: weekDelta === null || weekDelta >= 0 },
+          ].map((card) => {
+            const Icon = card.icon;
+            return (
+              <div key={card.label} className="flex items-center justify-between rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+                <div className="flex items-center gap-3">
+                  <span className={`flex h-11 w-11 items-center justify-center rounded-2xl ${card.tint}`}><Icon size={18} /></span>
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{card.label}</p>
+                    <p className="text-3xl font-bold text-[#16324f]">{card.value}</p>
+                  </div>
+                </div>
+                <p className={`rounded-full px-2 py-1 text-xs font-semibold ${card.up ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-500"}`}>{card.hint}</p>
+              </div>
+            );
+          })}
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <StatCard label="Today added" value={todayCount} />
-          <StatCard label="In date filter" value={totalInView || count} />
-          <StatCard label="Total leads" value={count} />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { label: "Today Added", value: todayCount, hint: todayDelta === null ? `${yesterdayCount} yesterday` : `${todayDelta > 0 ? "+" : ""}${todayDelta}% vs yesterday`, icon: Users, tint: "bg-blue-50 text-blue-600", up: todayDelta !== null && todayDelta >= 0 },
+            { label: "In Date Filter", value: totalInView || count, hint: "Matching the filters", icon: CalendarDays, tint: "bg-violet-50 text-violet-600", up: true },
+            { label: "Total Leads", value: count, hint: summaryComplete ? "All matching leads" : "Filtered total", icon: Target, tint: "bg-sky-50 text-sky-600", up: true },
+            { label: "Converted", value: summaryComplete ? wonCount : "—", hint: conversion === null ? "Loaded list is partial" : `${conversion}% conversion rate`, icon: Trophy, tint: "bg-emerald-50 text-emerald-600", up: true },
+          ].map((card) => {
+            const Icon = card.icon;
+            return (
+              <div key={card.label} className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{card.label}</p>
+                  <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.tint}`}><Icon size={16} /></span>
+                </div>
+                <p className="mt-3 text-3xl font-bold text-[#16324f]">{card.value}</p>
+                <p className={`mt-1 text-xs font-semibold ${card.up ? "text-emerald-600" : "text-rose-500"}`}>{card.hint}</p>
+              </div>
+            );
+          })}
         </div>
       )}
 
-      <div className="rounded-3xl border border-white/80 bg-white/90 p-4 shadow-card">
+      <div className="rounded-3xl border border-slate-100 bg-white p-4 shadow-sm">
+        {personal && (
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-navy">{personal ? "Assignment calendar" : "Leads by date"}</h2>
-          {pickedDate && personal && (
-            <Button size="sm" variant="outline" onClick={() => openDate(pickedDate)}>Clear date</Button>
+          <h2 className="flex items-center gap-2 text-sm font-bold text-navy"><CalendarDays size={16} /> Assignment Calendar</h2>
+          {pickedDate && (
+            <Button size="sm" variant="outline" onClick={() => openDate(pickedDate)}>Clear Date</Button>
           )}
         </div>
+        )}
         {byDate.length === 0 && !personal ? (
           <p className="text-sm text-slate-500">No leads in this filter.</p>
         ) : personal ? (
-          <div className="mx-auto max-w-md">
+          <div className="grid items-start gap-6 xl:grid-cols-5">
+          <div className="xl:col-span-3">
             <div className="mb-3 flex items-center justify-between">
               <button type="button" className="rounded-full p-1.5 hover:bg-slate-100" onClick={() => setCalCursor(new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1))} aria-label="Previous month">
                 <ChevronLeft size={18} />
@@ -349,10 +417,10 @@ function AllLeadsPage() {
                     onClick={() => hot && openDate(c.date)}
                     disabled={!hot}
                     title={hot ? `${n} lead${n === 1 ? "" : "s"} assigned` : undefined}
-                    className={`flex h-11 flex-col items-center justify-center rounded-xl text-sm font-bold ${
+                    className={`flex h-12 flex-col items-center justify-center rounded-xl text-sm font-bold ${
                       hot
                         ? on
-                          ? "bg-rose-600 text-white ring-2 ring-navy"
+                          ? "bg-rose-600 text-white ring-2 ring-rose-200"
                           : "bg-rose-500 text-white hover:bg-rose-600"
                         : today
                           ? "bg-slate-100 text-navy"
@@ -365,33 +433,105 @@ function AllLeadsPage() {
                 );
               })}
             </div>
-            <p className="mt-3 text-center text-xs text-slate-500">Red dates = leads assigned that day. Click to open the list.</p>
+            <p className="mt-4 rounded-xl bg-sky-50 px-3 py-2 text-center text-xs text-sky-700">Red dates = leads assigned that day. Click on a date to open the list.</p>
+          </div>
+            <div className="xl:col-span-2">
+              <p className="mb-3 text-sm font-bold text-[#16324f]">Leads Summary</p>
+              <div className="flex items-center gap-4">
+                <div className="relative h-36 w-36 shrink-0">
+                  <div className="absolute inset-0 rounded-full" style={{ background: statusTotal ? `conic-gradient(${statusGradient})` : "#e8eef5" }} />
+                  <div className="absolute inset-[18px] flex flex-col items-center justify-center rounded-full bg-white">
+                    <p className="text-2xl font-bold text-[#16324f]">{statusTotal || count}</p>
+                    <p className="text-[11px] text-slate-400">Total Leads</p>
+                  </div>
+                </div>
+                <ul className="min-w-0 flex-1 space-y-1.5 text-xs text-slate-600">
+                  {statusLegend.map((row) => {
+                    const share = statusTotal ? Math.round((row.count / statusTotal) * 100) : 0;
+                    return (
+                      <li key={row.key} className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: row.color }} />
+                        <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                        <span className="font-semibold text-[#16324f]">{row.count} ({share}%)</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
           </div>
         ) : (
-          <div className="table-wrap max-h-56">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Date</th>
-                  <th className="px-3 py-2">Leads added</th>
-                  <th className="px-3 py-2">Related (category · source)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {byDate.map((r) => (
-                  <tr key={r.date} className="border-t">
-                    <td className="px-3 py-2 font-semibold">{formatDate(r.date)}</td>
-                    <td className="px-3 py-2 font-extrabold text-electric">{r.count}</td>
-                    <td className="px-3 py-2 capitalize text-slate-600">{r.related}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid gap-4 xl:grid-cols-5">
+            <div className="xl:col-span-3">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm font-bold text-[#16324f]">Leads by Date</p>
+                <select value={chartWindow} onChange={(e) => setChartWindow(e.target.value === "30" ? "30" : "all")} className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600">
+                  <option value="all">All dates</option>
+                  <option value="30">Last 30 days</option>
+                </select>
+              </div>
+              <div className="h-64">
+                {chartRows.length ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={chartRows} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="leadArea" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#60a5fa" stopOpacity={0.35} />
+                          <stop offset="100%" stopColor="#60a5fa" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#94a3b8" }} axisLine={false} tickLine={false} width={32} />
+                      <Tooltip />
+                      <Area type="monotone" dataKey="count" name="Leads" stroke="#2563eb" strokeWidth={2.5} fill="url(#leadArea)" dot={{ r: 4, fill: "#2563eb" }} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <p className="pt-16 text-center text-sm text-slate-400">No leads in this filter.</p>
+                )}
+              </div>
+            </div>
+            <div className="xl:col-span-2">
+              <p className="mb-3 text-sm font-bold text-[#16324f]">Leads by Category</p>
+              <div className="flex items-center gap-4">
+                <div className="relative h-36 w-36 shrink-0">
+                  <div className="absolute inset-0 rounded-full" style={{ background: donutTotal ? `conic-gradient(${donutGradient})` : "#e8eef5" }} />
+                  <div className="absolute inset-[18px] flex flex-col items-center justify-center rounded-full bg-white">
+                    <p className="text-2xl font-bold text-[#16324f]">{donutTotal}</p>
+                    <p className="text-[11px] text-slate-400">Leads</p>
+                  </div>
+                </div>
+                <ul className="min-w-0 flex-1 space-y-1.5 text-xs text-slate-600">
+                  {categoryLegend.map((row) => {
+                    const share = donutTotal ? Math.round((row.count / donutTotal) * 1000) / 10 : 0;
+                    return (
+                      <li key={row.name} className="flex items-center gap-2">
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: row.color }} />
+                        <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                        <span className="font-semibold text-[#16324f]">{row.count} ({share}%)</span>
+                      </li>
+                    );
+                  })}
+                  {!categoryLegend.length && <li className="text-slate-400">No categories yet</li>}
+                </ul>
+              </div>
+            </div>
           </div>
         )}
       </div>
 
-      <CategoryFilter categories={cats} value={slug} onChange={(v) => { setSlug(v); setPage(1); load(1, v); }} />
+      <div className="flex flex-wrap gap-2">
+        {[{ slug: "all", name: "All Categories" }, ...cats.filter((c) => c.is_active)].map((c) => (
+          <button
+            key={c.slug}
+            type="button"
+            onClick={() => { setSlug(c.slug); setPage(1); load(1, c.slug); }}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${slug === c.slug ? "bg-[#2f6fed] text-white shadow-sm" : "border border-slate-200 bg-white text-slate-600"}`}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
       {personal ? (
         <div className="flex flex-wrap items-center gap-2">
           <Input placeholder="Search name, mobile…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
@@ -399,10 +539,10 @@ function AllLeadsPage() {
             <option value="">All status</option>
             {LEAD_STATUSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </Select>
-          <Button type="button" variant="outline" onClick={() => { setPage(1); load(1); }}>Search</Button>
+          <Button type="button" onClick={() => { setPage(1); load(1); }}>Search</Button>
         </div>
       ) : (
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
         <div>
           <Label>From date</Label>
           <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
@@ -440,7 +580,42 @@ function AllLeadsPage() {
           <option value="-priority_score">Highest score</option>
           <option value="priority_score">Lowest score</option>
         </Select>
-        <Button type="button" variant="outline" onClick={() => { setPage(1); load(1); }}>Filter</Button>
+        <Button type="button" onClick={() => { setPage(1); load(1); }}>Filter</Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            setQ("");
+            setStatus("");
+            setSource("");
+            setDateFrom("");
+            setDateTo("");
+            setCampaign("");
+            setAssignedTo("");
+            setCity("");
+            setHeat("");
+            setOrdering("-created_at");
+            setSlug("all");
+            setPage(1);
+            setSelected(new Set());
+            const params = new URLSearchParams({ page: "1", page_size: String(pageSize), ordering: "-created_at" });
+            api<Paginated<Lead>>(`/api/erp/leads/?${params}`).then((d) => {
+              setRows(d.results);
+              setCount(d.count);
+            }).catch(() => {});
+            params.set("page_size", "500");
+            api<Paginated<Lead>>(`/api/erp/leads/?${params}`).then((d) => {
+              const summary = summarizeLeads(d.results);
+              setByDate(summary.dates);
+              setCatBreakdown(summary.categories);
+              setWonCount(summary.won);
+              setStatusCounts(summary.statuses);
+              setSummaryComplete(d.results.length >= d.count);
+            }).catch(() => {});
+          }}
+        >
+          Reset
+        </Button>
       </div>
       )}
       {personal && (
@@ -475,13 +650,119 @@ function AllLeadsPage() {
           <Button type="button" variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}>Export filtered</Button>
         </div>
       )}
-      <ExcelSheet
-        columns={columns}
-        rows={sheetRows}
-        selected={selected}
-        onToggle={canBulk ? toggle : undefined}
-        onToggleAll={canBulk ? toggleAll : undefined}
-      />
+      {personal ? (
+        <div className="table-wrap">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-400">
+              <tr>
+                <th className="px-3 py-3">#</th>
+                <th className="px-3 py-3">Date</th>
+                <th className="px-3 py-3">Lead Name</th>
+                <th className="px-3 py-3">Mobile</th>
+                <th className="px-3 py-3">Category</th>
+                <th className="px-3 py-3">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((lead, index) => {
+                const name = lead.contact_person || lead.company_name || "Lead";
+                return (
+                  <tr key={lead.id} className="border-t border-slate-100">
+                    <td className="px-3 py-3 text-slate-400">{(page - 1) * pageSize + index + 1}</td>
+                    <td className="px-3 py-3 text-slate-600">{formatDate(lead.assigned_at || lead.created_at)}</td>
+                    <td className="px-3 py-3">
+                      <Link href={`/crm/leads/${lead.id}`} className="font-semibold text-[#16324f]">{name}</Link>
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">{lead.mobile || "—"}</td>
+                    <td className="px-3 py-3">
+                      <span className="inline-flex rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">{lead.category_name || "—"}</span>
+                    </td>
+                    <td className="px-3 py-3">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_PILL[lead.status] || "bg-slate-100 text-slate-600"}`}>{statusLabel(lead.status)}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!rows.length && (
+                <tr>
+                  <td colSpan={6} className="px-3 py-10 text-center text-sm text-slate-400">No leads on this date.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-400">
+              <tr>
+                {canBulk && (
+                  <th className="px-3 py-3">
+                    <input type="checkbox" checked={rows.length > 0 && rows.every((r) => selected.has(r.id))} onChange={toggleAll} aria-label="Select all" />
+                  </th>
+                )}
+                <th className="px-3 py-3">#</th>
+                <th className="px-3 py-3">Date</th>
+                <th className="px-3 py-3">Lead Name</th>
+                <th className="px-3 py-3">Mobile</th>
+                <th className="px-3 py-3">Category</th>
+                <th className="px-3 py-3">Source</th>
+                <th className="px-3 py-3">Assigned To</th>
+                <th className="px-3 py-3">Status</th>
+                <th className="px-3 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((lead, index) => {
+                const name = lead.contact_person || lead.company_name || "Lead";
+                const assignee = lead.assigned_to_name || "";
+                return (
+                  <tr key={lead.id} className="border-t border-slate-100">
+                    {canBulk && (
+                      <td className="px-3 py-3">
+                        <input type="checkbox" checked={selected.has(lead.id)} onChange={() => toggle(lead.id)} aria-label={`Select ${name}`} />
+                      </td>
+                    )}
+                    <td className="px-3 py-3 text-slate-400">{(page - 1) * pageSize + index + 1}</td>
+                    <td className="px-3 py-3 text-slate-600">{formatDate(lead.created_at)}</td>
+                    <td className="px-3 py-3">
+                      <Link href={`/crm/leads/${lead.id}`} className="font-semibold text-[#16324f]">{name}</Link>
+                      {lead.company_name && lead.contact_person && <p className="text-xs text-slate-400">{lead.company_name}</p>}
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">{lead.mobile || "—"}</td>
+                    <td className="px-3 py-3">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-700">{lead.category_name || "—"}</span>
+                    </td>
+                    <td className="px-3 py-3 text-slate-600">{sourceLabel(lead.source)}</td>
+                    <td className="px-3 py-3">
+                      {assignee ? (
+                        <span className="inline-flex items-center gap-2">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-[#16324f]">{assignee.slice(0, 2).toUpperCase()}</span>
+                          {assignee}
+                        </span>
+                      ) : "—"}
+                    </td>
+                    <td className="px-3 py-3">
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_PILL[lead.status] || "bg-slate-100 text-slate-600"}`}>{statusLabel(lead.status)}</span>
+                    </td>
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-1 text-slate-400">
+                        {lead.mobile && <a href={`tel:${lead.mobile}`} className="rounded-lg p-1.5 hover:bg-slate-100 hover:text-[#2f6fed]" aria-label="Call"><Phone size={14} /></a>}
+                        <Link href={`/crm/leads/${lead.id}`} className="rounded-lg p-1.5 hover:bg-slate-100 hover:text-[#2f6fed]" aria-label="Edit"><Pencil size={14} /></Link>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {!rows.length && (
+                <tr>
+                  <td colSpan={canBulk ? 10 : 9} className="px-3 py-10 text-center text-sm text-slate-400">No leads in this filter.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="flex gap-2">
         <Button variant="outline" disabled={page <= 1} onClick={() => { const p = page - 1; setPage(p); load(p); }}>Previous</Button>
         <Button variant="outline" disabled={page * pageSize >= count} onClick={() => { const p = page + 1; setPage(p); load(p); }}>Next</Button>

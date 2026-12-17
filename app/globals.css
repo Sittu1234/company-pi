@@ -35,11 +35,11 @@ body {
 }
 
 .stat-card {
-  @apply h-full rounded-3xl border border-white/80 bg-white/90 p-5 shadow-card backdrop-blur dark:border-slate-800 dark:bg-slate-900/90;
+  @apply h-full rounded-3xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-900;
 }
 
 .table-wrap {
-  @apply overflow-x-auto rounded-3xl border border-white/80 bg-white/90 shadow-card backdrop-blur dark:border-slate-800 dark:bg-slate-900/90;
+  @apply overflow-x-auto rounded-3xl border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-900;
 }
 
 .excel-sheet {
@@ -75,4 +75,15 @@ body {
 
 input[type="date"]::-webkit-calendar-picker-indicator {
   cursor: pointer;
+}
+
+.rounded-2xl.bg-white.shadow-card,
+.rounded-3xl.bg-white.shadow-card,
+.rounded-2xl.bg-white\/90.shadow-card {
+  border: 1px solid #e2e8f0;
+}
+
+.dark .rounded-2xl.bg-white.shadow-card,
+.dark .rounded-3xl.bg-white.shadow-card {
+  border-color: #334155;
 }

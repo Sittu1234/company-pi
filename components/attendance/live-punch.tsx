@@ -60,7 +60,7 @@ export function LivePunchChip({ className }: { className?: string }) {
       <Link
         href="/attendance"
         className={cn(
-          "inline-flex h-10 items-center rounded-full bg-white/90 px-3 text-[11px] font-semibold text-slate-500 shadow-sm",
+          "inline-flex h-10 items-center rounded-full border border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-500 shadow-sm",
           className
         )}
       >
@@ -73,7 +73,7 @@ export function LivePunchChip({ className }: { className?: string }) {
     return (
       <Link
         href="/attendance"
-        className={cn("inline-flex h-10 items-center rounded-full bg-slate-100 px-3", className)}
+        className={cn("inline-flex h-10 items-center rounded-full border border-slate-200 bg-slate-100 px-3", className)}
       >
         <span className="font-mono text-xs font-bold text-navy">
           Out {punch.checkIn.slice(0, 5)}–{punch.checkOut.slice(0, 5)}
@@ -85,7 +85,7 @@ export function LivePunchChip({ className }: { className?: string }) {
   return (
     <Link
       href="/attendance"
-      className={cn("inline-flex h-10 items-center rounded-full bg-emerald-50 px-3", className)}
+      className={cn("inline-flex h-10 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3", className)}
     >
       <span className="font-mono text-xs font-bold text-emerald-800">
         In {punch.checkIn.slice(0, 5)} · {tick}

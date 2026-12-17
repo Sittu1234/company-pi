@@ -21,7 +21,7 @@ const tones: Record<string, "slate" | "blue" | "green" | "amber" | "rose"> = {
 };
 
 export default function InvoicesPage() {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("q") || ""));
   const [status, setStatus] = useState("");
   const [salesId, setSalesId] = useState("");
   const [team, setTeam] = useState<User[]>([]);
