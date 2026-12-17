@@ -121,19 +121,19 @@ export default function JoiningPage() {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {[
-          ["Pending Joining", pendingAll, "bg-[#e8f1ff] text-blue-700", <UserPlus key="a" className="h-5 w-5" />],
-          ["Joined This Month", joinedAll, "bg-[#e9f8ef] text-emerald-700", <CalendarCheck key="b" className="h-5 w-5" />],
-          ["Total Onboarding", total, "bg-[#f3e8ff] text-violet-700", <Users key="c" className="h-5 w-5" />],
-          ["In Progress", joinedAll, "bg-[#fff6e4] text-amber-700", <Clock3 key="d" className="h-5 w-5" />],
-          ["Completed", completedAll, "bg-[#e9f8ef] text-emerald-700", <Check key="e" className="h-5 w-5" />],
-        ].map(([label, value, tone, icon]) => (
-          <div key={String(label)} className={`rounded-2xl p-4 ${tone}`}>
+        {([
+          { label: "Pending Joining", value: pendingAll, tone: "bg-[#e8f1ff] text-blue-700", icon: <UserPlus className="h-5 w-5" /> },
+          { label: "Joined This Month", value: joinedAll, tone: "bg-[#e9f8ef] text-emerald-700", icon: <CalendarCheck className="h-5 w-5" /> },
+          { label: "Total Onboarding", value: total, tone: "bg-[#f3e8ff] text-violet-700", icon: <Users className="h-5 w-5" /> },
+          { label: "In Progress", value: joinedAll, tone: "bg-[#fff6e4] text-amber-700", icon: <Clock3 className="h-5 w-5" /> },
+          { label: "Completed", value: completedAll, tone: "bg-[#e9f8ef] text-emerald-700", icon: <Check className="h-5 w-5" /> },
+        ]).map((card) => (
+          <div key={card.label} className={`rounded-2xl p-4 ${card.tone}`}>
             <div className="flex items-start justify-between">
-              <p className="text-sm font-medium">{label}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/80">{icon}</span>
+              <p className="text-sm font-medium">{card.label}</p>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/80">{card.icon}</span>
             </div>
-            <p className="mt-3 text-3xl font-bold leading-none">{value}</p>
+            <p className="mt-3 text-3xl font-bold leading-none">{card.value}</p>
           </div>
         ))}
       </div>
@@ -263,17 +263,17 @@ export default function JoiningPage() {
 
       {tab === "status" && (
         <div className="grid gap-4 lg:grid-cols-3">
-          {[
-            ["Not Started", missing, "No joining date yet"],
-            ["In Progress", joined, "Joined this month"],
-            ["Completed", earlier, "Joining date from an earlier month"],
-          ].map(([label, list, note]) => (
-            <div key={String(label)} className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
-              <p className="text-base font-bold text-[#16324f]">{label} ({(list as StaffRow[]).length})</p>
+          {([
+            { label: "Not Started", list: missing, note: "No joining date yet" },
+            { label: "In Progress", list: joined, note: "Joined this month" },
+            { label: "Completed", list: earlier, note: "Joining date from an earlier month" },
+          ] as const).map(({ label, list, note }) => (
+            <div key={label} className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
+              <p className="text-base font-bold text-[#16324f]">{label} ({list.length})</p>
               <p className="mb-3 text-xs text-slate-400">{note}</p>
               <ul className="space-y-2">
-                {(list as StaffRow[]).length === 0 && <li className="text-sm text-slate-400">None</li>}
-                {(list as StaffRow[]).map((row) => (
+                {list.length === 0 && <li className="text-sm text-slate-400">None</li>}
+                {list.map((row) => (
                   <li key={row.user} className="flex items-center justify-between border-t border-slate-100 py-2 text-sm">
                     <span>
                       <span className="block font-semibold text-[#16324f]">{row.name}</span>
