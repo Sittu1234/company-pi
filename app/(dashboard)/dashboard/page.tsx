@@ -44,6 +44,7 @@ type Dash = {
   monthly_igst?: number;
   monthly_gst?: number;
   my_attendance?: { status: string; check_in?: string | null; check_out?: string | null };
+  attendance_today?: RosterRow[];
   monthly_graph: { month: string; total: number; count: number }[];
   top_customers: { id: number; name: string; company: string; total: number; count: number }[];
   recent_invoices: {
@@ -70,7 +71,7 @@ const statusTone: Record<string, "slate" | "blue" | "green" | "amber" | "rose"> 
   cancelled: "rose",
 };
 
-type RosterRow = { user: number; user_name: string; user_role?: string; status: string; check_in?: string | null };
+type RosterRow = { user: number; user_name: string; user_role?: string; status: string; check_in?: string | null; check_out?: string | null };
 type TodayPayload = {
   check_in?: string | null;
   check_out?: string | null;
@@ -203,7 +204,7 @@ export default function DashboardPage() {
     return d;
   });
 
-  const attRows = roster.slice(0, 6);
+  const attRows = (data?.attendance_today?.length ? data.attendance_today : roster).slice(0, 8);
   const presentN = roster.filter((r) => r.status === "present" || r.check_in).length;
   const absentN = roster.filter((r) => r.status === "absent").length;
 
@@ -279,7 +280,7 @@ export default function DashboardPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-navy">{r.user_name}</p>
-                  <p className="truncate text-[11px] capitalize text-slate-400">{r.user_role || "Staff"}</p>
+                  <p className="truncate text-[11px] text-slate-400">{ROLE_LABEL[r.user_role || ""] || r.user_role || "Staff"}</p>
                 </div>
                 <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold capitalize ${avatarTone(r.status)}`}>
                   {r.status === "unmarked" ? "—" : r.check_in?.slice(0, 5) || r.status}
