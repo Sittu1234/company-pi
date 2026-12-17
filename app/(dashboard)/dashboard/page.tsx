@@ -71,6 +71,23 @@ const statusTone: Record<string, "slate" | "blue" | "green" | "amber" | "rose"> 
 };
 
 type RosterRow = { user: number; user_name: string; user_role?: string; status: string; check_in?: string | null };
+type TodayPayload = {
+  check_in?: string | null;
+  check_out?: string | null;
+  attendance?: { check_in?: string | null; check_out?: string | null } | null;
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  admin: "Admin",
+  md: "MD",
+  sales: "Sales",
+  accountant: "Accountant",
+  hr: "HR Manager",
+  manager: "Manager",
+  technician: "Technician",
+  digital_marketing: "Digital Marketing",
+  counselling: "Counselling",
+};
 type FollowRow = { id: number; company_name?: string; due_at: string; is_done: boolean; notes?: string };
 type LeaveRow = { id: number; user_name?: string; kind?: string; start_date?: string; end_date?: string; status?: string };
 
@@ -88,6 +105,8 @@ export default function DashboardPage() {
   const [roster, setRoster] = useState<RosterRow[]>([]);
   const [followups, setFollowups] = useState<FollowRow[]>([]);
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
+  const [todayAtt, setTodayAtt] = useState<TodayPayload | null>(null);
+  const [punching, setPunching] = useState<"" | "check_in" | "check_out">("");
   const user = getStoredUser();
   const role = user?.role;
   const salesUser = isSales(role);
@@ -105,6 +124,9 @@ export default function DashboardPage() {
     api<{ results?: LeaveRow[] }>("/api/erp/leaves/?page_size=8")
       .then((d) => setLeaves(d.results || []))
       .catch(() => setLeaves([]));
+    api<TodayPayload>("/api/attendance/today/")
+      .then(setTodayAtt)
+      .catch(() => setTodayAtt(null));
   }
 
   useEffect(() => {
@@ -116,74 +138,55 @@ export default function DashboardPage() {
     return () => window.removeEventListener("spars-punch", onPunch);
   }, []);
 
+  const serverIn = todayAtt?.attendance?.check_in || todayAtt?.check_in || data?.my_attendance?.check_in || "";
+  const serverOut = todayAtt?.attendance?.check_out || todayAtt?.check_out || data?.my_attendance?.check_out || "";
+  const shownIn = serverIn || punch?.checkIn || "";
+  const shownOut = serverOut || punch?.checkOut || "";
+
   useEffect(() => {
-    if (!punch?.checkIn) return;
-    const run = () => setWorked(elapsedLabel(punch.checkIn, punch.checkOut));
+    if (!shownIn) return;
+    const run = () => setWorked(elapsedLabel(shownIn, shownOut || undefined));
     run();
-    if (punch.checkOut) return;
+    if (shownOut) return;
     const id = setInterval(run, 1000);
     return () => clearInterval(id);
-  }, [punch]);
+  }, [shownIn, shownOut]);
 
-  async function gpsFix() {
+  async function punchNow(eventType: "check_in" | "check_out") {
+    setPunching(eventType);
     try {
-      return await captureGps();
-    } catch {
-      return null;
+      let gps: Record<string, unknown> = { event_type: eventType };
+      try {
+        const g = await captureGps();
+        gps = { event_type: eventType, latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy };
+      } catch {
+        /* GPS is optional until an office pin is saved */
+      }
+      await api(eventType === "check_out" ? "/api/attendance/check_out/" : "/api/attendance/check_in/", {
+        method: "POST",
+        body: JSON.stringify(gps),
+      });
+      const clock = kolkataClock();
+      const prev = readPunch();
+      const session: PunchSession = {
+        date: kolkataDate(),
+        checkIn: eventType === "check_in" ? clock : prev?.checkIn || shownIn || clock,
+        checkOut: eventType === "check_out" ? clock : prev?.checkOut,
+        lat: typeof gps.latitude === "number" ? gps.latitude : prev?.lat,
+        lng: typeof gps.longitude === "number" ? gps.longitude : prev?.lng,
+        accuracy: typeof gps.accuracy === "number" ? gps.accuracy : prev?.accuracy,
+      };
+      writePunch(session, true);
+      setPunch(session);
+      toast.success(eventType === "check_in" ? "Checked in" : "Checked out");
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not mark attendance");
+    } finally {
+      setPunching("");
     }
   }
 
-  async function checkIn() {
-    const g = await gpsFix();
-    const clock = kolkataClock();
-    const session: PunchSession = {
-      date: kolkataDate(),
-      checkIn: clock,
-      lat: g?.latitude,
-      lng: g?.longitude,
-      accuracy: g?.accuracy,
-    };
-    try {
-      const body = g
-        ? JSON.stringify({ latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy })
-        : JSON.stringify({});
-      await api("/api/attendance/check_in/", { method: "POST", body });
-    } catch {
-      /* local session still records login time */
-    }
-    writePunch(session, true);
-    setPunch(session);
-    toast.success("Checked in");
-    load();
-  }
-
-  async function checkOut() {
-    const g = await gpsFix();
-    const clock = kolkataClock();
-    const prev = readPunch();
-    const session: PunchSession = {
-      date: kolkataDate(),
-      checkIn: prev?.checkIn || clock,
-      checkOut: clock,
-      lat: g?.latitude ?? prev?.lat,
-      lng: g?.longitude ?? prev?.lng,
-      accuracy: g?.accuracy ?? prev?.accuracy,
-    };
-    try {
-      const body = g
-        ? JSON.stringify({ latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy })
-        : JSON.stringify({});
-      await api("/api/attendance/check_out/", { method: "POST", body });
-    } catch {
-      /* still close local timer */
-    }
-    writePunch(session, true);
-    setPunch(session);
-    toast.success("Checked out");
-    load();
-  }
-
-  const att = data?.my_attendance;
   const stats = [
     { label: salesUser ? "My tax invoices" : "Tax invoices", value: data?.total_invoices ?? "-", icon: FileText, color: "bg-electric-50 text-electric" },
     { label: salesUser ? "My Dealers" : "Total Dealers", value: data?.total_dealers ?? data?.total_customers ?? "-", icon: Users, color: "bg-sky-50 text-sky-700" },
@@ -220,6 +223,43 @@ export default function DashboardPage() {
           );
         })}
       </div>
+
+      <section className="rounded-2xl border border-blue-100 bg-gradient-to-r from-white to-blue-50 p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1d4f92] text-lg font-bold text-white">
+              {(user?.name || "U").trim().charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[#2f6fed]">My attendance</p>
+              <p className="text-base font-bold text-navy">{user?.name || "Employee"}</p>
+              <p className="text-xs text-slate-500">{user?.employee_id || "—"} · {ROLE_LABEL[role || ""] || "Staff"}</p>
+            </div>
+          </div>
+          <div className="flex gap-6 text-sm">
+            <div>
+              <p className="text-xs text-slate-400">Check-in</p>
+              <p className="font-bold text-navy">{shownIn ? formatTime(shownIn) : "—"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">Check-out</p>
+              <p className="font-bold text-navy">{shownOut ? formatTime(shownOut) : "—"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-400">Hours</p>
+              <p className="font-mono font-bold text-emerald-700">{shownIn ? worked : "00:00:00"}</p>
+            </div>
+          </div>
+          <div className="flex min-w-[240px] flex-1 gap-2 sm:max-w-sm sm:flex-none">
+            <button type="button" disabled={Boolean(punching) || Boolean(shownIn)} onClick={() => punchNow("check_in")} className="flex-1 rounded-xl bg-[#2f6fed] py-2.5 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
+              {punching === "check_in" ? "Reading GPS…" : "Check In"}
+            </button>
+            <button type="button" disabled={Boolean(punching) || !shownIn || Boolean(shownOut)} onClick={() => punchNow("check_out")} className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
+              {punching === "check_out" ? "Reading GPS…" : "Check Out"}
+            </button>
+          </div>
+        </div>
+      </section>
 
       <div className="grid items-stretch gap-4 xl:grid-cols-12">
         <section className="stat-card flex min-h-[380px] flex-col xl:col-span-4">
@@ -293,17 +333,6 @@ export default function DashboardPage() {
               );
             })}
           </div>
-          {(salesUser || accountsUser || isAdmin) && (
-            <div className="mt-4 rounded-2xl bg-sky-50 p-3">
-              <p className="text-[11px] font-semibold uppercase text-slate-400">My punch</p>
-              <p className="text-sm font-bold text-navy">{punch?.checkOut ? "Checked out" : punch?.checkIn ? `In ${formatTime(punch.checkIn)}` : "Not checked in"}</p>
-              <p className="font-mono text-xs text-emerald-700">{punch?.checkIn ? worked : "00:00:00"}</p>
-              <div className="mt-2 flex gap-2">
-                <Button size="sm" variant="success" onClick={checkIn} disabled={Boolean(punch?.checkIn || att?.check_in)}>Check in</Button>
-                <Button size="sm" variant="navy" onClick={checkOut} disabled={!(punch?.checkIn || att?.check_in) || Boolean(punch?.checkOut || att?.check_out)}>Check out</Button>
-              </div>
-            </div>
-          )}
         </section>
       </div>
 
