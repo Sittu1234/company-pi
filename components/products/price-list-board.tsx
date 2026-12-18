@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, MessageCircle, Printer, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Plus, Printer, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
+import { ProductForm } from "@/components/products/product-form";
 import { api, ApiError } from "@/lib/api";
 import { canWriteProducts, getStoredUser } from "@/lib/auth";
 import { formatINR } from "@/lib/utils";
+import type { Category } from "@/lib/types";
 
 type PriceRow = {
+  id?: number;
   date: string;
   code: string;
   product: string;
@@ -46,6 +49,16 @@ function formatSheetDate(date: Date) {
   return `${String(date.getDate()).padStart(2, "0")} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+function defaultCategoryId(sheet: string, categories: Category[]) {
+  const name = (value: string) => value.toLowerCase();
+  const found = categories.find((category) => {
+    const label = name(category.name);
+    if (sheet === "Scooty") return label.includes("scoot");
+    return label.includes("lithium") || label.includes("cell") || label.includes("batter");
+  });
+  return found ? String(found.id) : "";
+}
+
 function fullPrice(price: string, gst: string) {
   const amount = Number(price);
   const tax = Number(gst);
@@ -61,7 +74,14 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
   const [selected, setSelected] = useState("");
   const [month, setMonth] = useState(() => new Date());
   const [drafts, setDrafts] = useState<Record<string, { price: string; gst: string }>>({});
+  const [cats, setCats] = useState<Category[]>([]);
+  const [editor, setEditor] = useState<"add" | number | null>(null);
   const canEdit = canWriteProducts(getStoredUser()?.role);
+
+  useEffect(() => {
+    if (!canEdit) return;
+    api<Category[]>("/api/products/categories/").then(setCats).catch(() => setCats([]));
+  }, [canEdit]);
 
   function load(moveCalendar = false) {
     return api<PriceList>("/api/products/price_list/").then((next) => {
@@ -160,6 +180,11 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
           <p className="text-sm text-slate-500">Pick a date to see that day's Scooty or Cells price. Saving today also updates the website price.</p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
+          {canEdit && (
+            <Button variant="navy" onClick={() => setEditor("add")}>
+              <Plus size={16} /> Add product
+            </Button>
+          )}
           <Button onClick={updateToday} disabled={busy}>
             <RefreshCw size={16} className={busy ? "animate-spin" : ""} /> {busy ? "Updating…" : "Update today"}
           </Button>
@@ -237,6 +262,22 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
         </div>
 
         <div className="space-y-3">
+          {canEdit && editor !== null && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card print:hidden">
+              <h2 className="mb-3 text-lg font-extrabold text-navy">{editor === "add" ? "Add product" : "Edit product"}</h2>
+              <ProductForm
+                key={editor === "add" ? `add-${active}` : `edit-${editor}`}
+                embedded
+                productId={editor === "add" ? undefined : editor}
+                defaultCategory={defaultCategoryId(active, cats)}
+                onCancel={() => setEditor(null)}
+                onSaved={() => {
+                  setEditor(null);
+                  load();
+                }}
+              />
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <h2 className="text-base font-extrabold text-navy">{selected || "Select a date"}</h2>
             <Badge tone={active === "Scooty" ? "blue" : "green"}>{rows.length} items</Badge>
@@ -251,7 +292,7 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
                     <th className="px-4 py-3">GST</th>
                     <th className="px-4 py-3">Price</th>
                     <th className="px-4 py-3">Full price</th>
-                    {canEdit && <th className="px-4 py-3 print:hidden">Save</th>}
+                    {canEdit && <th className="px-4 py-3 print:hidden">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -289,9 +330,14 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
                         </td>
                         {canEdit && (
                           <td className="px-4 py-3 print:hidden">
-                            <Button size="sm" variant="navy" disabled={savingCode === row.code} onClick={() => saveRow(row)}>
-                              {savingCode === row.code ? "Saving…" : "Save"}
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                              <Button size="sm" variant="outline" disabled={!row.id} onClick={() => row.id && setEditor(row.id)}>
+                                <Pencil size={14} /> Edit
+                              </Button>
+                              <Button size="sm" variant="navy" disabled={savingCode === row.code} onClick={() => saveRow(row)}>
+                                {savingCode === row.code ? "Updating…" : "Update"}
+                              </Button>
+                            </div>
                           </td>
                         )}
                       </tr>

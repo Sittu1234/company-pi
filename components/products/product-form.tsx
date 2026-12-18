@@ -69,7 +69,7 @@ export function ProductForm({
       setImage(null);
       setImagePreview(p.image || null);
     });
-  }, [id]);
+  }, [id, defaultCategory]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
