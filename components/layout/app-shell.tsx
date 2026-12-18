@@ -71,6 +71,7 @@ const GROUPS: NavGroup[] = [
       { href: "/dashboard", label: "Dashboard", salesLabel: "My Dashboard", accountantLabel: "Accounts Dashboard", icon: LayoutDashboard, roles: ["admin", "md", "sales", "accountant", "hr", "manager", "technician"] },
       { href: "/md", label: "MD Dashboard", icon: BarChart3, roles: ["admin", "md"] },
       { href: "/ai-assistant", label: "AI Assistant", icon: Sparkles, roles: ["admin", "md", "sales", "manager", "accountant", "hr", "technician", "digital_marketing", "counselling"] },
+      { href: "/price-list", label: "Price List", icon: IndianRupee, roles: ["admin", "md", "sales", "accountant", "hr", "manager", "technician", "digital_marketing", "counselling"] },
     ],
   },
   {
@@ -122,7 +123,6 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/dealers", label: "Dealers / Customers", salesLabel: "My Dealers", icon: Store, roles: ["admin", "sales", "accountant"] },
       { href: "/invoices", label: "Quotations / PI", salesLabel: "My PIs", accountantLabel: "All PIs", icon: FileText, roles: ["admin", "sales", "accountant"] },
-      { href: "/price-list", label: "Price List", icon: IndianRupee, roles: ["admin", "sales", "accountant"] },
     ],
   },
   {
@@ -529,6 +529,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 />
               </form>
               <div className="ml-auto flex h-10 shrink-0 items-center gap-2">
+                <Link href="/price-list" className="hidden h-10 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-navy shadow-sm sm:inline-flex">
+                  <IndianRupee size={14} className="mr-1.5" /> Price List
+                </Link>
                 <PageRefreshButton onRefresh={() => setPageTick((t) => t + 1)} />
                 <HeaderPunch />
                 <Link href="/notifications" title="Notifications" className="relative inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm">

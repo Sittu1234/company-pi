@@ -323,6 +323,17 @@ function AllLeadsPage() {
         description={personal ? `${count} leads assigned to you. Red dates on the calendar have assignments.` : "Manage and track all your business leads in one place."}
         actions={
           <>
+            {!personal && (role === "admin" || role === "manager") && (
+              <Button variant="outline" onClick={async () => {
+                try {
+                  const stats = await api<{ created: number; updated: number; pushed: number }>("/api/erp/leads/sync_sheet/", { method: "POST", body: "{}" });
+                  toast.success(`Sheet synced · ${stats.created} new, ${stats.updated} updated, ${stats.pushed} sent back`);
+                  load(1, slug);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Google Sheet sync failed");
+                }
+              }}><Download size={15} /> Sync Google Sheet</Button>
+            )}
             {!personal && <Button variant="outline" onClick={() => downloadFile(`/api/erp/leads/export/?${paramsFor(1)}`, "leads.xlsx")}><Download size={15} /> Export Excel</Button>}
             <Link href="/crm/leads/new"><Button><Plus size={15} /> Add Lead</Button></Link>
           </>

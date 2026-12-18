@@ -8,6 +8,7 @@ import {
   CalendarDays,
   ClipboardList,
   FolderOpen,
+  IndianRupee,
   LayoutDashboard,
   Settings,
   UserPlus,
@@ -24,6 +25,7 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: Lucid
     title: "Overview",
     items: [
       { href: "/hr", label: "HR Dashboard", icon: LayoutDashboard },
+      { href: "/price-list", label: "Price List", icon: IndianRupee },
       { href: "/hr/analytics", label: "Analytics", icon: BarChart3 },
     ],
   },
