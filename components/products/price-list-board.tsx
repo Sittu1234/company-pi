@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { MessageCircle, Printer, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Printer, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
+import { canWriteProducts, getStoredUser } from "@/lib/auth";
 import { formatINR } from "@/lib/utils";
 
 type PriceRow = {
@@ -31,57 +32,84 @@ type PriceList = {
 };
 
 const SHEETS = ["Scooty", "Cells"] as const;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function parseSheetDate(value: string) {
+  const [day, month, year] = value.split(" ");
+  const monthIndex = MONTHS.indexOf(month);
+  if (monthIndex < 0 || !day || !year) return null;
+  return new Date(Number(year), monthIndex, Number(day));
+}
+
+function formatSheetDate(date: Date) {
+  return `${String(date.getDate()).padStart(2, "0")} ${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+function fullPrice(price: string, gst: string) {
+  const amount = Number(price);
+  const tax = Number(gst);
+  if (!Number.isFinite(amount) || !Number.isFinite(tax)) return "";
+  return String(Math.round(amount * (1 + tax / 100) * 100) / 100);
+}
 
 export function PriceListBoard({ heading = true }: { heading?: boolean }) {
   const [data, setData] = useState<PriceList | null>(null);
   const [active, setActive] = useState<(typeof SHEETS)[number]>("Scooty");
   const [busy, setBusy] = useState(false);
+  const [savingCode, setSavingCode] = useState("");
+  const [selected, setSelected] = useState("");
+  const [month, setMonth] = useState(() => new Date());
+  const [drafts, setDrafts] = useState<Record<string, { price: string; gst: string }>>({});
+  const canEdit = canWriteProducts(getStoredUser()?.role);
 
-  function load() {
-    return api<PriceList>("/api/products/price_list/").then(setData).catch(() => setData(null));
+  function load(moveCalendar = false) {
+    return api<PriceList>("/api/products/price_list/").then((next) => {
+      setData(next);
+      setSelected((current) => current || next.date);
+      if (moveCalendar) {
+        const parsed = parseSheetDate(next.date);
+        if (parsed) setMonth(parsed);
+      }
+    }).catch(() => setData(null));
   }
 
   useEffect(() => {
-    load();
+    load(true);
   }, []);
 
   const sheet = data?.sheets?.find((item) => item.name === active);
-  const dates = useMemo(() => {
-    const groups: { date: string; rows: PriceRow[] }[] = [];
-    for (const row of sheet?.items || []) {
-      const found = groups.find((group) => group.date === row.date);
-      if (found) found.rows.push(row);
-      else groups.push({ date: row.date, rows: [row] });
-    }
-    return groups;
-  }, [sheet]);
+  const marked = useMemo(() => new Set((sheet?.items || []).map((row) => row.date)), [sheet]);
+  const rows = useMemo(
+    () => (sheet?.items || []).filter((row) => row.date === selected),
+    [sheet, selected],
+  );
+
+  useEffect(() => {
+    const next: Record<string, { price: string; gst: string }> = {};
+    for (const row of rows) next[row.code] = { price: row.price, gst: row.gst };
+    setDrafts(next);
+  }, [rows]);
 
   const shareText = useMemo(() => {
     if (!data) return "";
-    const lines = [`Kalpana Traders — Price List (${data.date})`, ""];
-    for (const item of data.sheets || []) {
-      lines.push(`*${item.name}*`);
-      for (const row of item.items.filter((entry) => entry.date === data.date)) {
-        lines.push(`${row.product} — Full ${formatINR(Number(row.full_price))} (incl. GST ${row.gst}%)`);
-      }
-      lines.push("");
+    const lines = [`Kalpana Traders — Price List (${selected || data.date})`, ""];
+    lines.push(`*${active}*`);
+    for (const row of rows) {
+      lines.push(`${row.product} — Full ${formatINR(Number(row.full_price))} (incl. GST ${row.gst}%)`);
     }
-    lines.push(data.note);
     return lines.join("\n");
-  }, [data]);
+  }, [active, data, rows, selected]);
 
   async function updateToday() {
     setBusy(true);
     try {
-      const result = await api<{ date: string; saved: Record<string, { added: number; updated: number }> }>(
+      const result = await api<{ date: string }>(
         "/api/products/update_today/",
         { method: "POST", body: "{}" },
       );
-      const scooty = result.saved?.Scooty;
-      const cells = result.saved?.Cells;
-      toast.success(
-        `Updated ${result.date}. Scooty ${scooty?.added || 0} new, Cells ${cells?.added || 0} new.`,
-      );
+      toast.success(`Saved today's prices for ${result.date}`);
+      setSelected(result.date);
       await load();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not update the price list");
@@ -90,19 +118,52 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
     }
   }
 
+  async function saveRow(row: PriceRow) {
+    const draft = drafts[row.code] || { price: row.price, gst: row.gst };
+    setSavingCode(row.code);
+    try {
+      const saved = await api<PriceRow>("/api/products/save_price/", {
+        method: "POST",
+        body: JSON.stringify({
+          sheet: active,
+          date: selected,
+          code: row.code,
+          product: row.product,
+          price: draft.price,
+          gst: draft.gst,
+        }),
+      });
+      toast.success(`${row.product} saved for ${saved.date}`);
+      await load();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not save this price");
+    } finally {
+      setSavingCode("");
+    }
+  }
+
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+  const firstWeekday = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const cells = [
+    ...Array.from({ length: firstWeekday }, () => 0),
+    ...Array.from({ length: daysInMonth }, (_, index) => index + 1),
+  ];
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           {heading && <p className="text-xs font-semibold uppercase tracking-wide text-electric">Kalpana Traders</p>}
           <h1 className={heading ? "text-2xl font-extrabold text-navy" : "text-lg font-extrabold text-navy"}>Price List</h1>
-          <p className="text-sm text-slate-500">Scooty and Cells, date wise, with full price including GST.</p>
+          <p className="text-sm text-slate-500">Pick a date to see that day's Scooty or Cells price. Saving today also updates the website price.</p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
           <Button onClick={updateToday} disabled={busy}>
             <RefreshCw size={16} className={busy ? "animate-spin" : ""} /> {busy ? "Updating…" : "Update today"}
           </Button>
-          <Button variant="success" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank")} disabled={!data}>
+          <Button variant="success" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank")} disabled={!rows.length}>
             <MessageCircle size={16} /> WhatsApp
           </Button>
           <Button variant="outline" onClick={() => window.print()}>
@@ -130,48 +191,122 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
         ))}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600 shadow-card">
-        {data?.note || "Full price includes GST."} Sheet: {sheet?.tab || `Price · ${active}`}.
-      </div>
-
-      {dates.map((group) => (
-        <div key={group.date} className="space-y-2">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-extrabold text-navy">{group.date}</h2>
-            <Badge tone={active === "Scooty" ? "blue" : "green"}>{group.rows.length} items</Badge>
+      <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card print:hidden">
+          <div className="mb-3 flex items-center justify-between">
+            <button type="button" className="rounded-full border border-slate-200 p-1.5" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))} aria-label="Previous month">
+              <ChevronLeft size={16} />
+            </button>
+            <p className="text-sm font-extrabold text-navy">{MONTHS[monthIndex]} {year}</p>
+            <button type="button" className="rounded-full border border-slate-200 p-1.5" onClick={() => setMonth(new Date(year, monthIndex + 1, 1))} aria-label="Next month">
+              <ChevronRight size={16} />
+            </button>
           </div>
-          <div className="table-wrap">
-            <table className="w-full text-sm">
-              <thead className={active === "Scooty" ? "bg-[#2f6fed] text-left text-xs uppercase text-white" : "bg-[#059669] text-left text-xs uppercase text-white"}>
-                <tr>
-                  <th className="px-4 py-3">Product</th>
-                  <th className="px-4 py-3">Code</th>
-                  <th className="px-4 py-3">GST</th>
-                  <th className="px-4 py-3">Price</th>
-                  <th className="px-4 py-3">Full price</th>
-                </tr>
-              </thead>
-              <tbody>
-                {group.rows.map((row) => (
-                  <tr key={`${row.date}-${row.code}`} className="border-t border-slate-100">
-                    <td className="px-4 py-3 font-semibold text-navy">{row.product}</td>
-                    <td className="px-4 py-3 font-mono text-xs">{row.code}</td>
-                    <td className="px-4 py-3">{row.gst}%</td>
-                    <td className="px-4 py-3">{formatINR(Number(row.price))}</td>
-                    <td className="px-4 py-3 text-base font-extrabold text-electric">{formatINR(Number(row.full_price))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-slate-400">
+            {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
           </div>
+          <div className="mt-1 grid grid-cols-7 gap-1">
+            {cells.map((day, index) => {
+              if (!day) return <span key={`empty-${index}`} />;
+              const label = formatSheetDate(new Date(year, monthIndex, day));
+              const isSelected = label === selected;
+              const hasPrice = marked.has(label);
+              const isToday = label === data?.date;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => setSelected(label)}
+                  className={`relative flex h-9 items-center justify-center rounded-xl text-sm font-semibold ${
+                    isSelected
+                      ? active === "Scooty"
+                        ? "bg-[#2f6fed] text-white"
+                        : "bg-[#059669] text-white"
+                      : isToday
+                        ? "border border-[#2f6fed] text-navy"
+                        : "text-navy hover:bg-slate-50"
+                  }`}
+                >
+                  {day}
+                  {hasPrice && !isSelected && <span className={`absolute bottom-1 h-1 w-1 rounded-full ${active === "Scooty" ? "bg-[#2f6fed]" : "bg-[#059669]"}`} />}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">A dot means a price was saved on that date.</p>
         </div>
-      ))}
 
-      {data && !dates.length && (
-        <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-400 shadow-card">
-          No {active} prices yet. Click Update today.
-        </p>
-      )}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-extrabold text-navy">{selected || "Select a date"}</h2>
+            <Badge tone={active === "Scooty" ? "blue" : "green"}>{rows.length} items</Badge>
+          </div>
+          {rows.length > 0 ? (
+            <div className="table-wrap">
+              <table className="w-full text-sm">
+                <thead className={active === "Scooty" ? "bg-[#2f6fed] text-left text-xs uppercase text-white" : "bg-[#059669] text-left text-xs uppercase text-white"}>
+                  <tr>
+                    <th className="px-4 py-3">Product</th>
+                    <th className="px-4 py-3">Code</th>
+                    <th className="px-4 py-3">GST</th>
+                    <th className="px-4 py-3">Price</th>
+                    <th className="px-4 py-3">Full price</th>
+                    {canEdit && <th className="px-4 py-3 print:hidden">Save</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const draft = drafts[row.code] || { price: row.price, gst: row.gst };
+                    const nextFull = fullPrice(draft.price, draft.gst);
+                    return (
+                      <tr key={`${row.date}-${row.code}`} className="border-t border-slate-100">
+                        <td className="px-4 py-3 font-semibold text-navy">{row.product}</td>
+                        <td className="px-4 py-3 font-mono text-xs">{row.code}</td>
+                        <td className="px-4 py-3">
+                          {canEdit ? (
+                            <input
+                              value={draft.gst}
+                              onChange={(event) => setDrafts((current) => ({ ...current, [row.code]: { ...draft, gst: event.target.value } }))}
+                              className="h-9 w-20 rounded-lg border border-slate-200 px-2"
+                            />
+                          ) : (
+                            `${row.gst}%`
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {canEdit ? (
+                            <input
+                              value={draft.price}
+                              onChange={(event) => setDrafts((current) => ({ ...current, [row.code]: { ...draft, price: event.target.value } }))}
+                              className="h-9 w-28 rounded-lg border border-slate-200 px-2"
+                            />
+                          ) : (
+                            formatINR(Number(row.price))
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-base font-extrabold text-electric">
+                          {formatINR(Number(canEdit ? nextFull : row.full_price))}
+                        </td>
+                        {canEdit && (
+                          <td className="px-4 py-3 print:hidden">
+                            <Button size="sm" variant="navy" disabled={savingCode === row.code} onClick={() => saveRow(row)}>
+                              {savingCode === row.code ? "Saving…" : "Save"}
+                            </Button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-400 shadow-card">
+              No {active} prices saved for {selected || "this date"}.
+            </p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
