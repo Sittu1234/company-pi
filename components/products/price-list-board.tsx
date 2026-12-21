@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Plus, Printer, Refres
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/card";
+import { DealerPriceGenerator } from "@/components/products/dealer-price-generator";
 import { ProductForm } from "@/components/products/product-form";
 import { api, ApiError } from "@/lib/api";
 import { canWriteProducts, getStoredUser } from "@/lib/auth";
@@ -100,10 +101,19 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
 
   const sheet = data?.sheets?.find((item) => item.name === active);
   const marked = useMemo(() => new Set((sheet?.items || []).map((row) => row.date)), [sheet]);
-  const rows = useMemo(
-    () => (sheet?.items || []).filter((row) => row.date === selected),
-    [sheet, selected],
-  );
+  const rows = useMemo(() => {
+    const picked = parseSheetDate(selected);
+    if (!picked) return [];
+    const latest = new Map<string, PriceRow>();
+    for (const item of sheet?.items || []) {
+      const day = parseSheetDate(item.date);
+      if (!day || day > picked) continue;
+      const previous = latest.get(item.code);
+      const previousDay = previous ? parseSheetDate(previous.date) : null;
+      if (!previous || (previousDay && day >= previousDay)) latest.set(item.code, item);
+    }
+    return Array.from(latest.values()).sort((a, b) => a.product.localeCompare(b.product));
+  }, [sheet, selected]);
 
   useEffect(() => {
     const next: Record<string, { price: string; gst: string }> = {};
@@ -179,21 +189,24 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
           <h1 className={heading ? "text-2xl font-extrabold text-navy" : "text-lg font-extrabold text-navy"}>Price List</h1>
           <p className="text-sm text-slate-500">Pick a date to see that day's Scooty or Cells price. Saving today also updates the website price.</p>
         </div>
-        <div className="flex flex-wrap gap-2 print:hidden">
-          {canEdit && (
-            <Button variant="navy" onClick={() => setEditor("add")}>
-              <Plus size={16} /> Add product
+        <div className="flex flex-col items-end gap-2 print:hidden">
+          <div className="flex flex-wrap justify-end gap-2">
+            {canEdit && (
+              <Button variant="navy" onClick={() => setEditor("add")}>
+                <Plus size={16} /> Add product
+              </Button>
+            )}
+            <Button onClick={updateToday} disabled={busy}>
+              <RefreshCw size={16} className={busy ? "animate-spin" : ""} /> {busy ? "Updating…" : "Update today"}
             </Button>
-          )}
-          <Button onClick={updateToday} disabled={busy}>
-            <RefreshCw size={16} className={busy ? "animate-spin" : ""} /> {busy ? "Updating…" : "Update today"}
-          </Button>
-          <Button variant="success" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank")} disabled={!rows.length}>
-            <MessageCircle size={16} /> WhatsApp
-          </Button>
-          <Button variant="outline" onClick={() => window.print()}>
-            <Printer size={16} /> Print
-          </Button>
+            <Button variant="success" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, "_blank")} disabled={!rows.length}>
+              <MessageCircle size={16} /> WhatsApp
+            </Button>
+            <Button variant="outline" onClick={() => window.print()}>
+              <Printer size={16} /> Print
+            </Button>
+          </div>
+          <DealerPriceGenerator date={selected || data?.date || ""} />
         </div>
       </div>
 
@@ -258,7 +271,7 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
               );
             })}
           </div>
-          <p className="mt-3 text-xs text-slate-500">A dot means a price was saved on that date.</p>
+          <p className="mt-3 text-xs text-slate-500">A dot is a day the price changed. Any other day keeps the last price.</p>
         </div>
 
         <div className="space-y-3">
@@ -301,7 +314,10 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
                     const nextFull = fullPrice(draft.price, draft.gst);
                     return (
                       <tr key={`${row.date}-${row.code}`} className="border-t border-slate-100">
-                        <td className="px-4 py-3 font-semibold text-navy">{row.product}</td>
+                        <td className="px-4 py-3 font-semibold text-navy">
+                          {row.product}
+                          {row.date !== selected && <p className="text-xs font-medium text-slate-400">Since {row.date}</p>}
+                        </td>
                         <td className="px-4 py-3 font-mono text-xs">{row.code}</td>
                         <td className="px-4 py-3">
                           {canEdit ? (
@@ -348,7 +364,7 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
             </div>
           ) : (
             <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-400 shadow-card">
-              No {active} prices saved for {selected || "this date"}.
+              No {active} price was saved on or before {selected || "this date"}.
             </p>
           )}
         </div>
