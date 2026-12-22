@@ -44,12 +44,12 @@ export function SiteHeader() {
     <header className="sticky top-0 z-50 border-b border-[#C9A227]/30 bg-[#0A2540]/95 text-white shadow-lg backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5 md:px-6">
         <Link href="/" className="flex min-w-0 items-center gap-3">
-          <span className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 shadow-[0_0_0_1px_rgba(201,162,39,0.55)] md:h-[88px] md:w-[88px]">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white p-1 shadow-[0_0_0_1px_rgba(201,162,39,0.55)] sm:h-[76px] sm:w-[76px] sm:p-1.5 md:h-[88px] md:w-[88px]">
             <img src="/kalpana-header.png" alt="Kalpana Traders" className="h-full w-full object-contain" />
           </span>
           <div className="leading-tight">
-            <p className="text-base font-extrabold tracking-wide md:text-xl">Kalpana Traders</p>
-            <p className="text-[10px] uppercase tracking-[0.22em] text-[#E8C547]">Trust · Quality · Growth</p>
+            <p className="truncate text-sm font-extrabold tracking-wide sm:text-base md:text-xl">Kalpana Traders</p>
+            <p className="hidden text-[10px] uppercase tracking-[0.22em] text-[#E8C547] sm:block">Trust · Quality · Growth</p>
           </div>
         </Link>
         <nav className="ml-2 hidden items-center gap-5 text-sm font-semibold text-blue-100 lg:flex">

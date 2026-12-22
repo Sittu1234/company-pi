@@ -168,15 +168,15 @@ export function DealerPriceGenerator({ date }: { date: string }) {
 
   return (
     <div className="w-full print:hidden">
-      <div className="flex justify-end">
-        <Button variant="navy" type="button" onClick={() => (open ? setOpen(false) : openGenerator())}>
+      <div className="flex justify-stretch sm:justify-end">
+        <Button variant="navy" type="button" className="h-auto min-h-10 w-full whitespace-normal px-4 py-2 text-center sm:w-auto" onClick={() => (open ? setOpen(false) : openGenerator())}>
           Universal Dealer Price List Generator
         </Button>
       </div>
       {open && (
-        <div className="mt-3 w-[min(92vw,64rem)] rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-card">
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <div>
+        <div className="mt-3 w-full max-w-full rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-card">
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
               <h2 className="text-lg font-extrabold text-navy">Universal Dealer Price List Generator</h2>
               <p className="text-sm text-slate-500">Choose a price list, fill every value yourself, then download the PDF or send it to the dealer.</p>
             </div>
@@ -227,7 +227,47 @@ export function DealerPriceGenerator({ date }: { date: string }) {
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <div className="space-y-3 md:hidden">
+                {rows.map((row, index) => (
+                  <div key={index} className="rounded-xl border border-slate-200 p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Row {index + 1}</p>
+                      <Button variant="ghost" size="sm" type="button" onClick={() => setRows((current) => current.filter((_, rowIndex) => rowIndex !== index))} disabled={rows.length === 1}>
+                        <Trash2 size={14} />
+                      </Button>
+                    </div>
+                    <div className="grid gap-3">
+                      {option.showModel && (
+                        <div>
+                          <Label>Model</Label>
+                          <Input value={row.model} onChange={(event) => updateRow(index, { model: event.target.value })} placeholder="Model" />
+                        </div>
+                      )}
+                      {option.showBattery && (
+                        <div>
+                          <Label>{option.batteryLabel}</Label>
+                          <Input value={row.battery} onChange={(event) => updateRow(index, { battery: event.target.value })} placeholder={option.batteryLabel} />
+                        </div>
+                      )}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <Label>Price</Label>
+                          <Input value={row.price} onChange={(event) => updateRow(index, { price: event.target.value })} placeholder="Price" />
+                        </div>
+                        <div>
+                          <Label>GST %</Label>
+                          <Input value={row.gst} onChange={(event) => updateRow(index, { gst: event.target.value })} placeholder="GST" />
+                        </div>
+                      </div>
+                      <div>
+                        <Label>Full Price</Label>
+                        <Input value={row.fullPrice} onChange={(event) => updateRow(index, { fullPrice: event.target.value })} placeholder="Full price" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
                 <table className="w-full text-sm">
                   <thead className="bg-[#16324f] text-left text-xs uppercase text-white">
                     <tr>

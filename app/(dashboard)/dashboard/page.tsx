@@ -210,6 +210,11 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Link href="/daily-reports" className="inline-flex h-10 items-center rounded-full bg-navy px-4 text-sm font-semibold text-white">
+          Daily Reports
+        </Link>
+      </div>
       {role !== "hr" && (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => {
@@ -492,7 +497,24 @@ export default function DashboardPage() {
               View all <ArrowRight className="inline" size={14} />
             </Link>
           </div>
-          <table className="w-full text-sm">
+          <div className="space-y-2 px-4 pb-4 md:hidden">
+            {(data?.recent_invoices || []).map((inv) => (
+              <Link key={inv.id} href={`/invoices/${inv.id}`} className="block rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-electric">{inv.pi_number}</p>
+                    <p className="truncate text-sm text-navy">{inv.customer}</p>
+                    <p className="text-xs text-slate-400">{inv.created_by || "—"} · {formatDateTime(inv.created_at)}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-bold text-navy">{formatINR(inv.grand_total)}</p>
+                    <Badge tone={statusTone[inv.status] || "slate"}>{inv.status}</Badge>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+          <table className="hidden w-full text-sm md:table">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
               <tr>
                 <th className="px-5 py-3">PI No</th>

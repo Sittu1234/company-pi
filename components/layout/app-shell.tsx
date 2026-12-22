@@ -72,6 +72,7 @@ const GROUPS: NavGroup[] = [
       { href: "/md", label: "MD Dashboard", icon: BarChart3, roles: ["admin", "md"] },
       { href: "/ai-assistant", label: "AI Assistant", icon: Sparkles, roles: ["admin", "md", "sales", "manager", "accountant", "hr", "technician", "digital_marketing", "counselling"] },
       { href: "/price-list", label: "Price List", icon: IndianRupee, roles: ["admin", "md", "sales", "accountant", "hr", "manager", "technician", "digital_marketing", "counselling"] },
+      { href: "/daily-reports", label: "Daily Reports", icon: ClipboardList, roles: ["admin", "md", "sales", "accountant", "hr", "manager", "technician", "digital_marketing", "counselling"] },
     ],
   },
   {
@@ -235,6 +236,7 @@ function crumbsFor(pathname: string): { href?: string; label: string }[] {
     campaigns: "Campaigns",
     marketing: "Marketing",
     reports: "Reports",
+    "daily-reports": "Daily Reports",
     settings: "Settings",
     dealers: "Dealers",
     invoices: "Quotations",
@@ -497,14 +499,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className={cn("sticky top-0 z-30 shrink-0 border-b border-slate-200 bg-white/90 px-4 py-3 dark:border-slate-700 dark:bg-slate-900/90 md:px-6", hrMode && "bg-white")}>
-            <div className="flex h-10 items-center gap-3">
+          <header className={cn("sticky top-0 z-30 shrink-0 border-b border-slate-200 bg-white/90 px-3 py-3 dark:border-slate-700 dark:bg-slate-900/90 sm:px-4 md:px-6", hrMode && "bg-white")}>
+            <div className="flex h-10 items-center gap-2 sm:gap-3">
               <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm lg:hidden" onClick={() => setOpen(true)}>
                 <Menu size={18} />
               </button>
               <div className="flex min-w-0 shrink-0 items-center gap-3">
                 {!hrMode && (
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-navy text-xs font-bold text-white shadow-sm">
+                <div className="hidden h-10 w-10 items-center justify-center rounded-full bg-navy text-xs font-bold text-white shadow-sm sm:flex">
                   {initials(user.name)}
                 </div>
                 )}
@@ -528,7 +530,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="h-10 w-full rounded-full border border-slate-200 bg-white pl-9 pr-3 text-sm text-ink shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-electric/30"
                 />
               </form>
-              <div className="ml-auto flex h-10 shrink-0 items-center gap-2">
+              <div className="ml-auto flex h-10 min-w-0 shrink items-center gap-1.5 sm:gap-2">
                 <Link href="/price-list" className="hidden h-10 items-center rounded-full border border-slate-200 bg-white px-3 text-xs font-semibold text-navy shadow-sm sm:inline-flex">
                   <IndianRupee size={14} className="mr-1.5" /> Price List
                 </Link>
@@ -585,7 +587,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             )}
           </header>
-          <main key={`${pathname}-${pageTick}`} className="w-full flex-1 px-4 py-4 md:px-6 md:py-5">{children}</main>
+          <main key={`${pathname}-${pageTick}`} className="w-full min-w-0 max-w-full flex-1 px-3 py-4 sm:px-4 md:px-6 md:py-5">{children}</main>
         </div>
       </div>
       <AttendanceVerifyModal />

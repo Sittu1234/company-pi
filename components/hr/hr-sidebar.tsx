@@ -26,6 +26,7 @@ const GROUPS: { title: string; items: { href: string; label: string; icon: Lucid
     items: [
       { href: "/hr", label: "HR Dashboard", icon: LayoutDashboard },
       { href: "/price-list", label: "Price List", icon: IndianRupee },
+      { href: "/daily-reports", label: "Daily Reports", icon: ClipboardList },
       { href: "/hr/analytics", label: "Analytics", icon: BarChart3 },
     ],
   },

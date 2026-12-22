@@ -69,7 +69,7 @@ export default function InvoicesPage() {
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-[220px] flex-1">
+        <div className="relative min-w-0 w-full flex-1 sm:min-w-[220px]">
           <Search className="absolute left-3 top-2.5 text-slate-400" size={16} />
           <Input className="pl-9" placeholder="Search PI no or customer…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
@@ -96,7 +96,34 @@ export default function InvoicesPage() {
           Filter
         </Button>
       </div>
-      <div className="table-wrap">
+      <div className="space-y-3 md:hidden">
+        {rows.map((inv) => (
+          <Link key={inv.id} href={`/invoices/${inv.id}`} className="block rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-semibold text-electric">{inv.pi_number}</p>
+                <p className="truncate text-sm text-navy">{inv.customer_detail?.customer_name || "—"}</p>
+                <p className="text-xs text-slate-400">
+                  {inv.created_by_name || "—"}
+                  {inv.created_by_employee_id ? ` · ${inv.created_by_employee_id}` : ""}
+                </p>
+                <p className="text-xs text-slate-400">{formatDateTime(inv.created_at)}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-bold text-navy">{formatINR(Number(inv.grand_total))}</p>
+                <Badge tone={tones[inv.status]}>{inv.status}</Badge>
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-slate-500">
+              {inv.tax_invoice_number ? `Tax invoice ${inv.tax_invoice_number}` : "Tax invoice —"}
+              {" · "}
+              {inv.last_sent_to ? `Sent to ${inv.last_sent_to}` : "Not sent"}
+            </p>
+          </Link>
+        ))}
+        {!rows.length && <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-400 shadow-card">No invoices found.</p>}
+      </div>
+      <div className="table-wrap hidden md:block">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
             <tr>

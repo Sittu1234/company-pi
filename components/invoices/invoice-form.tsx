@@ -366,7 +366,77 @@ export function InvoiceForm({ invoiceId, dealerId }: { invoiceId?: string; deale
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-2xl bg-white shadow-card">
+      <div className="space-y-3 md:hidden">
+        {lines.map((l, i) => {
+          const calc = lineAmount(l);
+          return (
+            <div key={i} className="rounded-2xl bg-white p-4 shadow-card">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Line {i + 1}</p>
+                <Button type="button" size="icon" variant="ghost" onClick={() => setLines((r) => r.filter((_, n) => n !== i || r.length === 1))}>
+                  <Trash2 size={16} className="text-rose-600" />
+                </Button>
+              </div>
+              <div className="grid gap-3">
+                <div>
+                  <Label>Product</Label>
+                  <Select value={String(l.product)} onChange={(e) => pickProduct(i, e.target.value)}>
+                    <option value="">Select product</option>
+                    {products.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.product_name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <Label>Extra text</Label>
+                  <Input
+                    placeholder="Extra text e.g. Charger free"
+                    value={l.remark}
+                    onChange={(e) => setLines((r) => r.map((x, n) => (n === i ? { ...x, remark: e.target.value } : x)))}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label>HSN</Label>
+                    <Input value={l.hsn_code} onChange={(e) => setLines((r) => r.map((x, n) => (n === i ? { ...x, hsn_code: e.target.value } : x)))} />
+                  </div>
+                  <div>
+                    <Label>Unit</Label>
+                    <Input value={l.unit} onChange={(e) => setLines((r) => r.map((x, n) => (n === i ? { ...x, unit: e.target.value } : x)))} />
+                  </div>
+                  <div>
+                    <Label>Qty</Label>
+                    <Input type="number" step="0.001" value={l.qty} onChange={(e) => setLines((r) => r.map((x, n) => (n === i ? { ...x, qty: Number(e.target.value) } : x)))} />
+                  </div>
+                  <div>
+                    <Label>Rate</Label>
+                    <Input type="number" step="0.01" value={l.rate} onChange={(e) => setLines((r) => r.map((x, n) => (n === i ? { ...x, rate: Number(e.target.value) } : x)))} />
+                  </div>
+                  <div>
+                    <Label>GST %</Label>
+                    <Input type="number" value={l.gst} onChange={(e) => setLines((r) => r.map((x, n) => (n === i ? { ...x, gst: Number(e.target.value) } : x)))} />
+                  </div>
+                  <div>
+                    <Label>Amount</Label>
+                    <p className="flex h-10 items-center text-sm font-semibold text-navy">{calc.amt.toFixed(2)}</p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm">
+                  <span className="text-slate-500">GST {calc.gstAmt.toFixed(2)}</span>
+                  <span className="font-extrabold text-navy">Total {calc.total.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        <Button type="button" variant="outline" className="w-full" onClick={() => setLines((r) => [...r, emptyLine()])}>
+          <Plus size={16} /> Add line
+        </Button>
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-2xl bg-white shadow-card md:block">
         <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-navy text-xs uppercase text-white">
             <tr>
@@ -442,7 +512,7 @@ export function InvoiceForm({ invoiceId, dealerId }: { invoiceId?: string; deale
 
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-3 rounded-2xl bg-white p-6 shadow-card">
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <Label>Freight</Label>
               <Input type="number" step="0.01" value={freight} onChange={(e) => setFreight(Number(e.target.value))} />

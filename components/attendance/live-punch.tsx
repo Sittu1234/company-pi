@@ -64,7 +64,8 @@ export function LivePunchChip({ className }: { className?: string }) {
           className
         )}
       >
-        Not checked in
+        <span className="sm:hidden">Punch</span>
+        <span className="hidden sm:inline">Not checked in</span>
       </Link>
     );
   }

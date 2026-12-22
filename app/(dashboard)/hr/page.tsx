@@ -292,6 +292,11 @@ export default function HrPage() {
 
   return (
     <div className="space-y-5">
+      <div className="flex justify-end">
+        <Link href="/daily-reports" className="inline-flex h-10 items-center rounded-full bg-navy px-4 text-sm font-semibold text-white">
+          Daily Reports
+        </Link>
+      </div>
       {isHrAdmin && (
         <>
           <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#1d4f92] via-[#3b82c4] to-[#9ec9ef] px-6 py-6 text-white shadow-card">

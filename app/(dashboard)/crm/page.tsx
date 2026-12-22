@@ -131,6 +131,9 @@ export default function CrmDashboardPage() {
           : "KPIs from assignments, calls, follow-ups and tax invoices."}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <Link href="/daily-reports" className="inline-flex h-10 items-center rounded-full bg-navy px-4 text-sm font-semibold text-white">
+              Daily Reports
+            </Link>
             <LivePunchChip />
             <SplitMenu
               label={catLabel}

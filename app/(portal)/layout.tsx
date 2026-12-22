@@ -34,11 +34,11 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
       <header className="erp-gradient text-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:gap-4 sm:py-4">
           <Link href="/portal"><img src="/kalpana-logo.jpg" alt="Kalpana Traders" className="h-12 w-auto max-w-[140px] rounded-lg bg-white object-contain p-1" /></Link>
-          <div>
-            <p className="font-extrabold">Kalpana Traders · Dealer Portal</p>
-            <p className="text-xs text-blue-100">Products · Catalog · PI · Support · Warranty</p>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-extrabold">Kalpana Traders · Dealer Portal</p>
+            <p className="truncate text-xs text-blue-100">Products · Catalog · PI · Support · Warranty</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
             <PageRefreshButton
@@ -49,15 +49,15 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
             <button className="rounded-lg bg-white/15 px-3 py-1 text-xs" onClick={() => { clearSession(); router.replace("/"); }}>Sign out</button>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-6xl gap-2 px-4 pb-3">
+        <nav className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-3">
           {links.map(([href, label]) => (
-            <Link key={href} href={href} className={`rounded-lg px-3 py-1.5 text-sm ${pathname === href ? "bg-white text-navy" : "bg-white/10"}`}>
+            <Link key={href} href={href} className={`shrink-0 rounded-lg px-3 py-1.5 text-sm ${pathname === href ? "bg-white text-navy" : "bg-white/10"}`}>
               {label}
             </Link>
           ))}
         </nav>
       </header>
-      <main key={`${pathname}-${pageTick}`} className="mx-auto max-w-6xl p-4 md:p-8">{children}</main>
+      <main key={`${pathname}-${pageTick}`} className="mx-auto w-full min-w-0 max-w-6xl p-4 md:p-8">{children}</main>
     </div>
   );
 }

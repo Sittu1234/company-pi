@@ -189,8 +189,8 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
           <h1 className={heading ? "text-2xl font-extrabold text-navy" : "text-lg font-extrabold text-navy"}>Price List</h1>
           <p className="text-sm text-slate-500">Pick a date to see that day's Scooty or Cells price. Saving today also updates the website price.</p>
         </div>
-        <div className="flex flex-col items-end gap-2 print:hidden">
-          <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex w-full flex-col items-stretch gap-2 print:hidden sm:w-auto sm:items-end">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
             {canEdit && (
               <Button variant="navy" onClick={() => setEditor("add")}>
                 <Plus size={16} /> Add product
@@ -229,8 +229,8 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card print:hidden">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
+        <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-card print:hidden">
           <div className="mb-3 flex items-center justify-between">
             <button type="button" className="rounded-full border border-slate-200 p-1.5" onClick={() => setMonth(new Date(year, monthIndex - 1, 1))} aria-label="Previous month">
               <ChevronLeft size={16} />
@@ -274,7 +274,7 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
           <p className="mt-3 text-xs text-slate-500">A dot is a day the price changed. Any other day keeps the last price.</p>
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           {canEdit && editor !== null && (
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card print:hidden">
               <h2 className="mb-3 text-lg font-extrabold text-navy">{editor === "add" ? "Add product" : "Edit product"}</h2>
@@ -296,7 +296,62 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
             <Badge tone={active === "Scooty" ? "blue" : "green"}>{rows.length} items</Badge>
           </div>
           {rows.length > 0 ? (
-            <div className="table-wrap">
+            <>
+            <div className="space-y-3 md:hidden print:hidden">
+              {rows.map((row) => {
+                const draft = drafts[row.code] || { price: row.price, gst: row.gst };
+                const nextFull = fullPrice(draft.price, draft.gst);
+                return (
+                  <div key={`card-${row.date}-${row.code}`} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-card">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-navy">{row.product}</p>
+                        <p className="font-mono text-xs text-slate-500">{row.code}</p>
+                        {row.date !== selected && <p className="text-xs font-medium text-slate-400">Since {row.date}</p>}
+                      </div>
+                      <p className="shrink-0 text-base font-extrabold text-electric">{formatINR(Number(canEdit ? nextFull : row.full_price))}</p>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <label className="text-xs font-semibold text-slate-500">
+                        GST
+                        {canEdit ? (
+                          <input
+                            value={draft.gst}
+                            onChange={(event) => setDrafts((current) => ({ ...current, [row.code]: { ...draft, gst: event.target.value } }))}
+                            className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-2 text-sm text-navy"
+                          />
+                        ) : (
+                          <p className="mt-1 text-sm font-semibold text-navy">{row.gst}%</p>
+                        )}
+                      </label>
+                      <label className="text-xs font-semibold text-slate-500">
+                        Price
+                        {canEdit ? (
+                          <input
+                            value={draft.price}
+                            onChange={(event) => setDrafts((current) => ({ ...current, [row.code]: { ...draft, price: event.target.value } }))}
+                            className="mt-1 h-10 w-full rounded-lg border border-slate-200 px-2 text-sm text-navy"
+                          />
+                        ) : (
+                          <p className="mt-1 text-sm font-semibold text-navy">{formatINR(Number(row.price))}</p>
+                        )}
+                      </label>
+                    </div>
+                    {canEdit && (
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" disabled={!row.id} onClick={() => row.id && setEditor(row.id)}>
+                          <Pencil size={14} /> Edit
+                        </Button>
+                        <Button size="sm" variant="navy" disabled={savingCode === row.code} onClick={() => saveRow(row)}>
+                          {savingCode === row.code ? "Updating…" : "Update"}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="table-wrap hidden md:block print:block">
               <table className="w-full text-sm">
                 <thead className={active === "Scooty" ? "bg-[#2f6fed] text-left text-xs uppercase text-white" : "bg-[#059669] text-left text-xs uppercase text-white"}>
                   <tr>
@@ -362,6 +417,7 @@ export function PriceListBoard({ heading = true }: { heading?: boolean }) {
                 </tbody>
               </table>
             </div>
+            </>
           ) : (
             <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-400 shadow-card">
               No {active} price was saved on or before {selected || "this date"}.

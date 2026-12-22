@@ -13,10 +13,27 @@
 html,
 body {
   min-height: 100%;
+  max-width: 100%;
 }
 
 body {
   @apply bg-canvas text-ink antialiased dark:bg-slate-950 dark:text-slate-100;
+  overflow-x: clip;
+}
+
+main {
+  min-width: 0;
+  max-width: 100%;
+}
+
+main .grid > * {
+  min-width: 0;
+}
+
+img,
+video,
+canvas {
+  max-width: 100%;
 }
 
 .sky-shell {
@@ -38,8 +55,35 @@ body {
   @apply h-full rounded-3xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-700 dark:bg-slate-900;
 }
 
+.table-wrap,
+main .overflow-x-auto {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .table-wrap {
-  @apply overflow-x-auto rounded-3xl border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-900;
+  @apply rounded-3xl border border-slate-200 bg-white shadow-card dark:border-slate-700 dark:bg-slate-900;
+}
+
+@media (max-width: 640px) {
+  .stat-card {
+    @apply p-4;
+  }
+}
+
+@media (max-width: 767px) {
+  .table-wrap table th,
+  .table-wrap table td {
+    white-space: nowrap;
+  }
+
+  .min-w-\[220px\],
+  .min-w-\[240px\] {
+    min-width: 0;
+    width: 100%;
+  }
 }
 
 .excel-sheet {
