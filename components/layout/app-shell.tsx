@@ -329,13 +329,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={hrMode ? "min-h-screen bg-[#eef3f8]" : "sky-shell min-h-screen p-2 sm:p-3 lg:p-4"}>
-      <div className={hrMode ? "flex min-h-screen" : "relative mx-auto flex min-h-[calc(100vh-1rem)] max-w-[1600px] overflow-hidden rounded-[28px] border border-slate-200 bg-white/70 shadow-soft dark:border-slate-700 dark:bg-slate-900/70 lg:min-h-[calc(100vh-2rem)]"}>
+      <div className={hrMode ? "flex min-h-screen" : "relative mx-auto flex min-h-[calc(100vh-1rem)] max-w-[1600px] overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm dark:border-slate-600 dark:bg-slate-900 lg:min-h-[calc(100vh-2rem)]"}>
         {hrMode ? (
           <HrSidebar user={user} pathname={pathname} open={open} onClose={() => setOpen(false)} />
         ) : (
         <aside
           className={cn(
-            "fixed inset-y-2 left-2 z-40 flex w-64 shrink-0 flex-col rounded-[24px] border border-slate-200 bg-white shadow-card transition-transform dark:border-slate-700 dark:bg-slate-900 lg:static lg:inset-auto lg:h-auto lg:self-stretch lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:shadow-none",
+            "fixed inset-y-2 left-2 z-40 flex w-64 shrink-0 flex-col rounded-xl border border-slate-300 bg-white shadow-sm transition-transform dark:border-slate-600 dark:bg-slate-900 lg:static lg:inset-auto lg:h-auto lg:self-stretch lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:shadow-none",
             width,
             open ? "translate-x-0" : "-translate-x-[120%] lg:translate-x-0"
           )}

@@ -242,6 +242,19 @@ export default function AttendancePage() {
   const isHrAdmin = role === "hr" || role === "admin";
   const [tab, setTab] = useState<"today" | "roster" | "history" | "corrections" | "settings" | "reports" | "productivity" | "sheet">("today");
   const [scope, setScope] = useState<"team" | "mine">("team");
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested === "reports") {
+      if (canReviewAttendance(getStoredUser()?.role)) {
+        setTab("reports");
+        setScope("team");
+      } else {
+        setTab("sheet");
+      }
+    } else if (requested === "sheet") {
+      setTab("sheet");
+    }
+  }, []);
   const [showAllMine, setShowAllMine] = useState(false);
   const [teamQuery, setTeamQuery] = useState("");
   const [teamDept, setTeamDept] = useState("");
@@ -729,7 +742,6 @@ export default function AttendancePage() {
     { id: "corrections", label: "Requests & Corrections" },
     { id: "productivity", label: "Working Hours" },
     { id: "roster", label: "Team", show: isReviewer && !isHrAdmin },
-    { id: "reports", label: "Reports", show: isReviewer && !isHrAdmin },
     { id: "settings", label: isHrAdmin ? "Attendance Settings" : "Settings", show: isConfig },
   ];
 
@@ -854,11 +866,25 @@ export default function AttendancePage() {
         <User className="h-4 w-4 text-[#2f6fed]" />
         {roleLabel[role || ""] || "Staff"}
       </span>
-      <button type="button" onClick={() => { setScope("mine"); setTab("today"); }} className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ${scope === "mine" ? "bg-[#2f6fed] text-white" : "border border-slate-200 bg-white text-slate-600"}`}>
+      <button type="button" onClick={() => { setScope("mine"); setTab("today"); }} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold ${scope === "mine" ? "bg-[#2f6fed] text-white" : "border border-slate-200 bg-white text-slate-600"}`}>
         <User className="h-4 w-4" /> My Attendance
       </button>
-      <button type="button" onClick={() => { setScope("team"); setTab("today"); }} className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold ${scope === "team" ? "bg-[#2f6fed] text-white" : "border border-slate-200 bg-white text-slate-600"}`}>
+      <button type="button" onClick={() => { setScope("team"); setTab("today"); }} className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold ${scope === "team" && tab !== "reports" ? "bg-[#2f6fed] text-white" : "border border-slate-200 bg-white text-slate-600"}`}>
         <Users className="h-4 w-4" /> All Employees
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          if (isReviewer) {
+            setScope("team");
+            setTab("reports");
+          } else {
+            setTab("sheet");
+          }
+        }}
+        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold ${tab === "reports" || (!isReviewer && tab === "sheet") ? "bg-[#2f6fed] text-white" : "border border-slate-300 bg-white text-navy"}`}
+      >
+        <BarChart3 className="h-4 w-4" /> Reports
       </button>
     </div>
   ) : null;
@@ -1008,13 +1034,13 @@ export default function AttendancePage() {
                   <p className="mt-1 text-xs text-slate-400">/ 8h 00m</p>
                 </div>
               </div>
-              {nextPunch && (
-                <button type="button" disabled={Boolean(busy)} onClick={() => punch(nextPunch.key)} className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-[#2f6fed] py-3 text-sm font-semibold text-white disabled:opacity-60">
-                  <MapPin className="h-4 w-4" />
-                  {busy === nextPunch.key ? "Reading GPS…" : nextPunch.label}
-                  <ChevronRight className="h-4 w-4" />
+              {nextPunch ? (
+                <button type="button" disabled={Boolean(busy)} onClick={() => punch(nextPunch.key)} className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#2f6fed] px-3 text-sm font-semibold text-white disabled:opacity-60">
+                  <MapPin className="h-4 w-4 shrink-0" />
+                  <span className="whitespace-nowrap">{busy === nextPunch.key ? "Reading GPS…" : nextPunch.label}</span>
+                  <ChevronRight className="h-4 w-4 shrink-0" />
                 </button>
-              )}
+              ) : null}
             </div>
 
             <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
@@ -1119,8 +1145,8 @@ export default function AttendancePage() {
         </>
       ) : (
       <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 rounded-full bg-white p-1.5 shadow-sm">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
           {tabs
             .filter((t) => t.show !== false)
             .map((t) => {
@@ -1130,14 +1156,32 @@ export default function AttendancePage() {
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold ${tab === t.id ? "bg-[#2f6fed] text-white shadow-sm" : "text-slate-500 hover:bg-slate-50"}`}
+                  className={`inline-flex max-w-full items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold ${tab === t.id ? "bg-[#2f6fed] text-white shadow-sm" : "border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
                 >
-                  <Icon className="h-4 w-4" />
-                  {t.label}
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{t.label}</span>
                 </button>
               );
             })}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {!isHrAdmin && (
+        <button
+          type="button"
+          onClick={() => {
+            if (isReviewer) {
+              setScope("team");
+              setTab("reports");
+            } else {
+              setTab("sheet");
+            }
+          }}
+          className={`inline-flex h-11 items-center gap-1.5 rounded-lg border px-3 text-sm font-semibold ${tab === "reports" || (!isReviewer && tab === "sheet") ? "border-[#2f6fed] bg-[#2f6fed] text-white" : "border-slate-300 bg-white text-navy"}`}
+        >
+          <BarChart3 className="h-4 w-4" />
+          Reports
+        </button>
+        )}
         {!(isHrAdmin && scope === "team" && tab === "today") && <div className="relative">
           <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <select
@@ -1161,6 +1205,7 @@ export default function AttendancePage() {
           </select>
           <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         </div>}
+        </div>
       </div>
 
       {tab === "productivity" && <AttendanceProductivityTab />}

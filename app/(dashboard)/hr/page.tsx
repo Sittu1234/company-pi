@@ -343,17 +343,17 @@ export default function HrPage() {
             })}
           </section>
 
-          <section className="rounded-2xl border border-blue-100 bg-gradient-to-r from-white to-blue-50 p-4 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-4">
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-center gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1d4f92] text-lg font-bold text-white">{(me?.name || "H").trim().charAt(0).toUpperCase()}</div>
-                <div>
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#1d4f92] text-lg font-bold text-white">{(me?.name || "H").trim().charAt(0).toUpperCase()}</div>
+                <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#2f6fed]">My attendance</p>
-                  <p className="text-base font-bold text-navy">{me?.name || "HR"}</p>
+                  <p className="truncate text-base font-bold text-navy">{me?.name || "HR"}</p>
                   <p className="text-xs text-slate-500">{me?.employee_id || "—"} · {me?.role === "hr" ? "HR Manager" : "Admin"}</p>
                 </div>
               </div>
-              <div className="flex gap-6 text-sm">
+              <div className="grid grid-cols-2 gap-3 text-sm sm:flex sm:gap-6">
                 <div>
                   <p className="text-xs text-slate-400">Check-in</p>
                   <p className="font-bold text-navy">{mine?.check_in ? formatTime(mine.check_in) : "—"}</p>
@@ -363,13 +363,16 @@ export default function HrPage() {
                   <p className="font-bold text-navy">{mine?.check_out ? formatTime(mine.check_out) : "—"}</p>
                 </div>
               </div>
-              <div className="flex min-w-[240px] flex-1 gap-2 sm:max-w-sm sm:flex-none">
-                <button type="button" disabled={Boolean(punching) || Boolean(mine?.check_in)} onClick={() => punch("check_in")} className="flex-1 rounded-xl bg-[#2f6fed] py-2.5 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
+              <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:w-auto lg:min-w-[340px]">
+                <button type="button" disabled={Boolean(punching) || Boolean(mine?.check_in)} onClick={() => punch("check_in")} className="h-11 whitespace-nowrap rounded-lg bg-[#2f6fed] px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
                   {punching === "check_in" ? "Reading GPS…" : "Check In"}
                 </button>
-                <button type="button" disabled={Boolean(punching) || !mine?.check_in || Boolean(mine?.check_out)} onClick={() => punch("check_out")} className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
+                <button type="button" disabled={Boolean(punching) || !mine?.check_in || Boolean(mine?.check_out)} onClick={() => punch("check_out")} className="h-11 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
                   {punching === "check_out" ? "Reading GPS…" : "Check Out"}
                 </button>
+                <Link href="/attendance?tab=reports" className="col-span-2 inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-navy sm:col-span-1">
+                  Reports
+                </Link>
               </div>
             </div>
           </section>
