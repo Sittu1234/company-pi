@@ -156,13 +156,8 @@ export default function DashboardPage() {
   async function punchNow(eventType: "check_in" | "check_out") {
     setPunching(eventType);
     try {
-      let gps: Record<string, unknown> = { event_type: eventType };
-      try {
-        const g = await captureGps();
-        gps = { event_type: eventType, latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy };
-      } catch {
-        /* GPS is optional until an office pin is saved */
-      }
+      const g = await captureGps();
+      const gps: Record<string, unknown> = { event_type: eventType, latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy };
       await api(eventType === "check_out" ? "/api/attendance/check_out/" : "/api/attendance/check_in/", {
         method: "POST",
         body: JSON.stringify(gps),
@@ -210,11 +205,6 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <Link href="/daily-reports" className="inline-flex h-10 items-center rounded-full bg-navy px-4 text-sm font-semibold text-white">
-          Daily Reports
-        </Link>
-      </div>
       {role !== "hr" && (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((s) => {
@@ -233,7 +223,7 @@ export default function DashboardPage() {
       )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#1d4f92] text-lg font-bold text-white">
               {(user?.name || "U").trim().charAt(0).toUpperCase()}
@@ -258,17 +248,20 @@ export default function DashboardPage() {
               <p className="font-mono font-bold text-emerald-700">{shownIn ? worked : "00:00:00"}</p>
             </div>
           </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:w-auto lg:min-w-[340px]">
-            <button type="button" disabled={Boolean(punching) || Boolean(shownIn)} onClick={() => punchNow("check_in")} className="h-11 whitespace-nowrap rounded-lg bg-[#2f6fed] px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
-              {punching === "check_in" ? "Reading GPS…" : "Check In"}
-            </button>
-            <button type="button" disabled={Boolean(punching) || !shownIn || Boolean(shownOut)} onClick={() => punchNow("check_out")} className="h-11 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
-              {punching === "check_out" ? "Reading GPS…" : "Check Out"}
-            </button>
-            <Link href={role === "admin" || role === "md" || role === "hr" || role === "manager" ? "/attendance?tab=reports" : "/attendance?tab=sheet"} className="col-span-2 inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-navy sm:col-span-1">
-              Reports
-            </Link>
-          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <button type="button" disabled={Boolean(punching) || Boolean(shownIn)} onClick={() => punchNow("check_in")} className="h-11 whitespace-nowrap rounded-lg bg-[#2f6fed] px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
+            {punching === "check_in" ? "Reading GPS…" : "Check In"}
+          </button>
+          <button type="button" disabled={Boolean(punching) || !shownIn || Boolean(shownOut)} onClick={() => punchNow("check_out")} className="h-11 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
+            {punching === "check_out" ? "Reading GPS…" : "Check Out"}
+          </button>
+          <Link href={role === "admin" || role === "md" || role === "hr" || role === "manager" ? "/attendance?tab=reports" : "/attendance?tab=sheet"} className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-navy">
+            Reports
+          </Link>
+          <Link href="/daily-reports" className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg bg-navy px-3 text-sm font-semibold text-white">
+            Daily Reports
+          </Link>
         </div>
       </section>
 

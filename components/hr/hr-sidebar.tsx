@@ -70,7 +70,7 @@ export function HrSidebar({
   return (
     <aside
       className={cn(
-        "fixed inset-y-0 left-0 z-40 flex w-[240px] shrink-0 flex-col bg-[#0c2744] text-white transition-transform lg:static lg:translate-x-0",
+        "fixed inset-y-0 left-0 z-40 flex h-full w-[240px] shrink-0 flex-col bg-[#0c2744] text-white transition-transform lg:static lg:min-h-0 lg:translate-x-0",
         open ? "translate-x-0" : "-translate-x-full"
       )}
     >
@@ -83,7 +83,7 @@ export function HrSidebar({
           <X size={16} />
         </button>
       </div>
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-4">
+      <nav className="sidebar-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-3 pb-4">
         {GROUPS.map((group) => (
           <div key={group.title}>
             <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-sky-200/50">{group.title}</p>

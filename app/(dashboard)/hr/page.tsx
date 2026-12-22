@@ -145,13 +145,8 @@ export default function HrPage() {
   async function punch(eventType: "check_in" | "check_out") {
     setPunching(eventType);
     try {
-      let gps: Record<string, unknown> = { event_type: eventType };
-      try {
-        const g = await captureGps();
-        gps = { event_type: eventType, latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy };
-      } catch {
-        /* GPS is optional until an office pin is saved */
-      }
+      const g = await captureGps();
+      const gps: Record<string, unknown> = { event_type: eventType, latitude: g.latitude, longitude: g.longitude, accuracy: g.accuracy };
       await api(eventType === "check_out" ? "/api/attendance/check_out/" : "/api/attendance/check_in/", {
         method: "POST",
         body: JSON.stringify(gps),
@@ -292,11 +287,6 @@ export default function HrPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
-        <Link href="/daily-reports" className="inline-flex h-10 items-center rounded-full bg-navy px-4 text-sm font-semibold text-white">
-          Daily Reports
-        </Link>
-      </div>
       {isHrAdmin && (
         <>
           <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#1d4f92] via-[#3b82c4] to-[#9ec9ef] px-6 py-6 text-white shadow-card">
@@ -344,7 +334,7 @@ export default function HrPage() {
           </section>
 
           <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#1d4f92] text-lg font-bold text-white">{(me?.name || "H").trim().charAt(0).toUpperCase()}</div>
                 <div className="min-w-0">
@@ -363,17 +353,20 @@ export default function HrPage() {
                   <p className="font-bold text-navy">{mine?.check_out ? formatTime(mine.check_out) : "—"}</p>
                 </div>
               </div>
-              <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:w-auto lg:min-w-[340px]">
-                <button type="button" disabled={Boolean(punching) || Boolean(mine?.check_in)} onClick={() => punch("check_in")} className="h-11 whitespace-nowrap rounded-lg bg-[#2f6fed] px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
-                  {punching === "check_in" ? "Reading GPS…" : "Check In"}
-                </button>
-                <button type="button" disabled={Boolean(punching) || !mine?.check_in || Boolean(mine?.check_out)} onClick={() => punch("check_out")} className="h-11 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
-                  {punching === "check_out" ? "Reading GPS…" : "Check Out"}
-                </button>
-                <Link href="/attendance?tab=reports" className="col-span-2 inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-navy sm:col-span-1">
-                  Reports
-                </Link>
-              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <button type="button" disabled={Boolean(punching) || Boolean(mine?.check_in)} onClick={() => punch("check_in")} className="h-11 whitespace-nowrap rounded-lg bg-[#2f6fed] px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
+                {punching === "check_in" ? "Reading GPS…" : "Check In"}
+              </button>
+              <button type="button" disabled={Boolean(punching) || !mine?.check_in || Boolean(mine?.check_out)} onClick={() => punch("check_out")} className="h-11 whitespace-nowrap rounded-lg bg-emerald-600 px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400">
+                {punching === "check_out" ? "Reading GPS…" : "Check Out"}
+              </button>
+              <Link href="/attendance?tab=reports" className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-navy">
+                Reports
+              </Link>
+              <Link href="/daily-reports" className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-lg bg-navy px-3 text-sm font-semibold text-white">
+                Daily Reports
+              </Link>
             </div>
           </section>
 
@@ -505,7 +498,12 @@ export default function HrPage() {
 
       {!isHrAdmin && (
         <form onSubmit={applyLeave} className="space-y-3 rounded-3xl border border-white/80 bg-white/90 p-5 shadow-card dark:border-slate-800 dark:bg-slate-900/90">
-          <p className="text-sm font-bold text-navy dark:text-white">Apply leave</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-navy dark:text-white">Apply leave</p>
+            <Link href="/daily-reports" className="inline-flex h-10 items-center rounded-lg bg-navy px-3 text-sm font-semibold text-white">
+              Daily Reports
+            </Link>
+          </div>
           <div className="grid gap-3 sm:grid-cols-4">
             <div>
               <Label>Leave type</Label>

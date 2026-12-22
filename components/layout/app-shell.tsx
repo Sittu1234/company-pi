@@ -328,14 +328,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ].filter((s) => s.roles.includes(user.role));
 
   return (
-    <div className={hrMode ? "min-h-screen bg-[#eef3f8]" : "sky-shell min-h-screen p-2 sm:p-3 lg:p-4"}>
-      <div className={hrMode ? "flex min-h-screen" : "relative mx-auto flex min-h-[calc(100vh-1rem)] max-w-[1600px] overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm dark:border-slate-600 dark:bg-slate-900 lg:min-h-[calc(100vh-2rem)]"}>
+    <div className={hrMode ? "h-dvh overflow-hidden bg-[#eef3f8]" : "sky-shell h-dvh overflow-hidden p-2 sm:p-3 lg:p-4"}>
+      <div className={hrMode ? "flex h-full min-h-0" : "relative mx-auto flex h-full min-h-0 max-w-[1600px] overflow-hidden rounded-xl border border-slate-300 bg-white shadow-sm dark:border-slate-600 dark:bg-slate-900"}>
         {hrMode ? (
           <HrSidebar user={user} pathname={pathname} open={open} onClose={() => setOpen(false)} />
         ) : (
         <aside
           className={cn(
-            "fixed inset-y-2 left-2 z-40 flex w-64 shrink-0 flex-col rounded-xl border border-slate-300 bg-white shadow-sm transition-transform dark:border-slate-600 dark:bg-slate-900 lg:static lg:inset-auto lg:h-auto lg:self-stretch lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:shadow-none",
+            "fixed inset-y-2 left-2 z-40 flex w-64 shrink-0 flex-col rounded-xl border border-slate-300 bg-white shadow-sm transition-transform dark:border-slate-600 dark:bg-slate-900 lg:static lg:inset-auto lg:h-full lg:min-h-0 lg:self-stretch lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:shadow-none",
             width,
             open ? "translate-x-0" : "-translate-x-[120%] lg:translate-x-0"
           )}
@@ -354,7 +354,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
             <button type="button" className="ml-auto rounded-full border border-slate-200 p-1 text-slate-400 lg:hidden" onClick={() => setOpen(false)}><X size={16} /></button>
           </div>
-          <nav className="flex-1 space-y-3 overflow-y-auto px-3 pb-3">
+          <nav className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-3">
             {groups.map((group) => {
               const groupActive = group.items.some((item) => itemMatches(item, pathname));
               const expanded = collapsed && !open ? false : (openMenus[group.title] ?? groupActive);
@@ -498,7 +498,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 bg-navy/25 backdrop-blur-[2px] lg:hidden" onClick={() => setOpen(false)} />
         )}
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className={cn("sticky top-0 z-30 shrink-0 border-b border-slate-200 bg-white/90 px-3 py-3 dark:border-slate-700 dark:bg-slate-900/90 sm:px-4 md:px-6", hrMode && "bg-white")}>
             <div className="flex h-10 items-center gap-2 sm:gap-3">
               <button type="button" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm lg:hidden" onClick={() => setOpen(true)}>
@@ -587,7 +587,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             )}
           </header>
-          <main key={`${pathname}-${pageTick}`} className="w-full min-w-0 max-w-full flex-1 px-3 py-4 sm:px-4 md:px-6 md:py-5">{children}</main>
+          <main key={`${pathname}-${pageTick}`} className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-4 md:px-6 md:py-5">{children}</main>
         </div>
       </div>
       <AttendanceVerifyModal />

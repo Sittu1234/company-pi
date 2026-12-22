@@ -209,6 +209,17 @@ function rosterBucket(row: { status?: string; check_in?: string | null; check_ou
   return "unmarked";
 }
 
+function checkInPlace(row: { check_in?: string | null; morning_event?: EventRow | null; office_name?: string }) {
+  const spot = row.morning_event;
+  const address = (spot?.address || "").trim();
+  if (address && address !== "Address unavailable") return address;
+  if (spot?.latitude != null && spot?.longitude != null && spot.latitude !== "" && spot.longitude !== "") {
+    return `${spot.latitude}, ${spot.longitude}`;
+  }
+  if (row.check_in) return "Location not saved";
+  return "—";
+}
+
 function rosterStatusPill(row: { status?: string; check_in?: string | null; check_out?: string | null; process?: { day_type?: string } | null }) {
   const bucket = rosterBucket(row);
   if (bucket === "progress") return { label: "In Progress", className: "bg-blue-50 text-blue-600" };
@@ -546,19 +557,14 @@ export default function AttendancePage() {
   async function punch(eventType: "check_in" | "midday" | "check_out") {
     setBusy(eventType);
     try {
-      let gps: Record<string, unknown> = { event_type: eventType };
-      try {
-        const g = await captureGps();
-        setGpsPreview({ lat: g.latitude, lng: g.longitude, acc: g.accuracy });
-        gps = {
-          event_type: eventType,
-          latitude: g.latitude,
-          longitude: g.longitude,
-          accuracy: g.accuracy,
-        };
-      } catch {
-        /* GPS optional until office pin is saved */
-      }
+      const g = await captureGps();
+      setGpsPreview({ lat: g.latitude, lng: g.longitude, acc: g.accuracy });
+      const gps = {
+        event_type: eventType,
+        latitude: g.latitude,
+        longitude: g.longitude,
+        accuracy: g.accuracy,
+      };
 
       const path =
         eventType === "check_out"
@@ -567,13 +573,7 @@ export default function AttendancePage() {
             ? "/api/attendance/midday/"
             : "/api/attendance/check_in/";
 
-      let ok = false;
-      try {
-        await api(path, { method: "POST", body: JSON.stringify(gps) });
-        ok = true;
-      } catch {
-        ok = false;
-      }
+      await api(path, { method: "POST", body: JSON.stringify(gps) });
 
       const clock = new Date().toLocaleTimeString("en-GB", { hour12: false, timeZone: "Asia/Kolkata" }).slice(0, 8);
       if (eventType === "check_in" || eventType === "check_out") {
@@ -583,28 +583,12 @@ export default function AttendancePage() {
             date: kolkataDate(),
             checkIn: eventType === "check_in" ? clock : prev?.checkIn || clock,
             checkOut: eventType === "check_out" ? clock : prev?.checkOut,
-            lat: typeof gps.latitude === "number" ? gps.latitude : prev?.lat,
-            lng: typeof gps.longitude === "number" ? gps.longitude : prev?.lng,
-            accuracy: typeof gps.accuracy === "number" ? gps.accuracy : prev?.accuracy,
+            lat: g.latitude,
+            lng: g.longitude,
+            accuracy: g.accuracy,
           },
           true
         );
-      }
-      if (!ok) {
-        setTodayPayload((prev) => ({
-          attendance: {
-            ...(prev?.attendance || {}),
-            status: "present",
-            check_in: eventType === "check_in" ? clock : prev?.attendance?.check_in,
-            midday_at: eventType === "midday" ? clock : prev?.attendance?.midday_at,
-            check_out: eventType === "check_out" ? clock : prev?.attendance?.check_out,
-          },
-          events: prev?.events || [],
-          settings: prev?.settings || null,
-          offices: prev?.offices || [],
-        }));
-        toast.success(`${eventType.replace("_", " ")} time ${clock} saved on this screen. Server sync pending.`);
-        return;
       }
 
       toast.success("Attendance recorded");
@@ -1754,8 +1738,8 @@ export default function AttendancePage() {
                   <tbody>
                     {teamRows.map((row, index) => {
                       const pill = rosterStatusPill(row);
-                      const spot = row.morning_event || row.midday_event || row.evening_event;
-                      const place = row.office_name || spot?.office_name || spot?.address || (spot?.latitude ? "GPS recorded" : "—");
+                      const spot = row.morning_event;
+                      const place = checkInPlace(row);
                       const initial = (row.user_name || "?").trim().charAt(0).toUpperCase();
                       return (
                         <tr key={row.user} className="border-t border-slate-100">
@@ -1779,12 +1763,12 @@ export default function AttendancePage() {
                           <td className="py-3 pr-2">{clock12(row.check_out)}</td>
                           <td className="py-3 pr-2">{row.process?.working_label || formatMinutes(row.working_minutes)}</td>
                           <td className="py-3 pr-2"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${pill.className}`}>{pill.label}</span></td>
-                          <td className="py-3 pr-2 text-slate-600">
-                            <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-[#2f6fed]" />{place}</span>
+                          <td className="max-w-[220px] py-3 pr-2 text-slate-600">
+                            <span className="inline-flex max-w-full items-start gap-1" title={place}><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2f6fed]" /><span className="line-clamp-2">{place}</span></span>
                           </td>
                           <td className="relative py-3">
                             <div className="flex items-center gap-1">
-                              <button type="button" aria-label="View location" disabled={!spot} onClick={() => spot && setDetail(spot)} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><Eye className="h-4 w-4" /></button>
+                              <button type="button" aria-label="View location" disabled={!spot?.latitude} onClick={() => spot && setDetail(spot)} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><Eye className="h-4 w-4" /></button>
                               <button type="button" aria-label="Attendance actions" onClick={() => setActionFor(actionFor === row.user ? null : row.user)} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"><MoreHorizontal className="h-4 w-4" /></button>
                             </div>
                             {actionFor === row.user && (
@@ -1832,7 +1816,7 @@ export default function AttendancePage() {
               {(() => {
                 const pins = teamRows
                   .map((row) => {
-                    const spot = row.morning_event || row.midday_event || row.evening_event;
+                    const spot = row.morning_event;
                     const lat = Number(spot?.latitude);
                     const lng = Number(spot?.longitude);
                     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
@@ -1851,7 +1835,7 @@ export default function AttendancePage() {
                       {pins.slice(0, 4).map((pin) => (
                         <button key={pin.row.user} type="button" onClick={() => pin.spot && setDetail(pin.spot)} className="block w-full rounded-xl border border-slate-100 px-3 py-2 text-left hover:bg-slate-50">
                           <p className="text-sm font-semibold text-[#16324f]">{pin.row.user_name} ({pin.row.employee_id || "—"})</p>
-                          <p className="text-xs text-slate-500">{pin.row.office_name || pin.spot?.office_name || pin.spot?.address || "GPS recorded"} · {clock12(pin.row.check_in)}</p>
+                          <p className="text-xs text-slate-500">{checkInPlace(pin.row)} · {clock12(pin.row.check_in)}</p>
                         </button>
                       ))}
                     </div>
