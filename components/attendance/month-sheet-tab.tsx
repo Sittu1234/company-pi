@@ -27,6 +27,16 @@ type Cell = {
   leave: string;
   holiday: string;
   is_sunday: boolean;
+  location?: string;
+  latitude?: string | null;
+  longitude?: string | null;
+  address?: string;
+};
+
+type LocationPick = {
+  name: string;
+  employee_id: string;
+  cell: Cell;
 };
 
 type SheetRow = {
@@ -50,6 +60,13 @@ type Payload = {
   notes: Record<string, string>;
 };
 
+function placeLabel(cell: Cell) {
+  const saved = (cell.location || "").trim();
+  if (saved) return saved;
+  if (cell.check_in) return "Location not saved";
+  return "—";
+}
+
 function cellClass(status: string, isSunday: boolean) {
   if (status === "present") return "bg-emerald-100 text-emerald-800";
   if (status === "absent") return "bg-rose-100 text-rose-800";
@@ -68,6 +85,7 @@ export function AttendanceMonthSheetTab() {
   const [employeeId, setEmployeeId] = useState("");
   const [data, setData] = useState<Payload | null>(null);
   const [loading, setLoading] = useState(false);
+  const [picked, setPicked] = useState<LocationPick | null>(null);
   const yearChoices = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
 
   function load(y = year, m = month) {
@@ -84,6 +102,10 @@ export function AttendanceMonthSheetTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [year, month]);
 
+  useEffect(() => {
+    setPicked(null);
+  }, [year, month, employeeId]);
+
   const people = useMemo(
     () => (data?.rows || []).map((r) => ({ id: r.user, name: r.name, employee_id: r.employee_id })),
     [data]
@@ -92,6 +114,16 @@ export function AttendanceMonthSheetTab() {
     () => (data?.rows || []).filter((r) => !employeeId || String(r.user) === employeeId),
     [data, employeeId]
   );
+  const locationRows = useMemo(() => {
+    const list: LocationPick[] = [];
+    for (const row of rows) {
+      for (const cell of row.cells) {
+        if (!cell.check_in) continue;
+        list.push({ name: row.name, employee_id: row.employee_id, cell });
+      }
+    }
+    return list.sort((a, b) => b.cell.date.localeCompare(a.cell.date) || a.name.localeCompare(b.name));
+  }, [rows]);
 
   function exportXlsx() {
     const p = new URLSearchParams({ year: String(year), month: String(month), export: "xlsx" });
@@ -190,17 +222,19 @@ export function AttendanceMonthSheetTab() {
                 {r.cells.map((c) => (
                   <td
                     key={c.date}
-                    className={`px-0.5 py-1 font-bold ${cellClass(c.status, c.is_sunday)}`}
+                    className={`px-0.5 py-1 font-bold ${cellClass(c.status, c.is_sunday)} ${c.check_in ? "cursor-pointer" : ""}`}
                     title={[
                       c.date,
                       c.status,
                       c.check_in ? `In ${c.check_in}` : "",
                       c.check_out ? `Out ${c.check_out}` : "",
+                      c.check_in ? placeLabel(c) : "",
                       c.leave,
                       c.holiday,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
+                    onClick={() => c.check_in && setPicked({ name: r.name, employee_id: r.employee_id, cell: c })}
                   >
                     {c.mark}
                   </td>
@@ -216,6 +250,68 @@ export function AttendanceMonthSheetTab() {
             )}
           </tbody>
         </table>
+      </div>
+
+      {picked && (
+        <div className="rounded-xl border border-slate-300 bg-white p-4 shadow-sm">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-navy">{picked.name}{picked.employee_id ? ` · ${picked.employee_id}` : ""}</p>
+              <p className="mt-1 text-sm text-slate-600">{picked.cell.date} · Check-in {picked.cell.check_in}{picked.cell.check_out ? ` · Check-out ${picked.cell.check_out}` : ""}</p>
+              <p className="mt-1 text-sm font-semibold text-navy">{placeLabel(picked.cell)}</p>
+            </div>
+            <button type="button" className="text-sm font-semibold text-slate-500" onClick={() => setPicked(null)}>Close</button>
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-slate-300 bg-white shadow-sm">
+        <div className="border-b border-slate-200 px-4 py-3">
+          <p className="text-sm font-bold text-navy">Check-in locations</p>
+          <p className="text-xs text-slate-500">Each row is the date and place of that day&apos;s check-in.</p>
+        </div>
+        <div className="max-h-[40vh] space-y-2 overflow-auto p-3 md:hidden">
+          {locationRows.map((row) => (
+            <div key={`${row.name}-${row.cell.date}`} className="rounded-lg border border-slate-200 px-3 py-2">
+              <p className="font-semibold text-navy">{row.name}{row.employee_id ? ` · ${row.employee_id}` : ""}</p>
+              <p className="mt-0.5 text-xs text-slate-500">{row.cell.date} · Check-in {row.cell.check_in}</p>
+              <p className="mt-1 text-sm text-slate-700">{placeLabel(row.cell)}</p>
+            </div>
+          ))}
+          {!locationRows.length && (
+            <p className="px-1 py-4 text-center text-sm text-slate-400">No check-in locations for this filter.</p>
+          )}
+        </div>
+        <div className="table-wrap hidden max-h-[40vh] overflow-auto rounded-none border-0 shadow-none md:block">
+          <table className="w-full text-sm">
+            <thead className="text-left text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <tr>
+                <th className="px-4 py-2">Employee</th>
+                <th className="px-4 py-2">Date</th>
+                <th className="px-4 py-2">Check-in</th>
+                <th className="px-4 py-2">Location</th>
+              </tr>
+            </thead>
+            <tbody>
+              {locationRows.map((row) => (
+                <tr key={`${row.name}-${row.cell.date}`} className="border-t border-slate-100">
+                  <td className="px-4 py-2">
+                    <p className="font-semibold text-navy">{row.name}</p>
+                    <p className="text-xs text-slate-400">{row.employee_id || "—"}</p>
+                  </td>
+                  <td className="px-4 py-2 text-slate-600">{row.cell.date}</td>
+                  <td className="px-4 py-2 text-slate-600">{row.cell.check_in}</td>
+                  <td className="px-4 py-2 text-slate-600">{placeLabel(row.cell)}</td>
+                </tr>
+              ))}
+              {!locationRows.length && (
+                <tr>
+                  <td colSpan={4} className="px-4 py-6 text-center text-slate-400">No check-in locations for this filter.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

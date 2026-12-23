@@ -834,6 +834,15 @@ export default function AttendancePage() {
     if (Number.isNaN(d.getTime())) return date;
     return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   })();
+  function shiftSheetDate(days: number) {
+    const [y, m, d] = date.split("-").map(Number);
+    if (!y || !m || !d) return;
+    const next = new Date(y, m - 1, d + days);
+    const yy = next.getFullYear();
+    const mm = String(next.getMonth() + 1).padStart(2, "0");
+    const dd = String(next.getDate()).padStart(2, "0");
+    setDate(`${yy}-${mm}-${dd}`);
+  }
   const avatarTone = ["bg-[#2f6fed]", "bg-[#7c3aed]", "bg-[#0f766e]", "bg-[#d97706]", "bg-[#e11d48]"];
   const recentMine = [...monthRows].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const nextPunch = !att?.check_in
@@ -1695,7 +1704,19 @@ export default function AttendancePage() {
 
           <div className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-2 text-base font-bold text-[#16324f]"><CalendarDays className="h-5 w-5 text-[#2f6fed]" />Attendance Sheet – {pickedDate}</p>
+              <div className="flex min-w-0 items-center gap-1">
+                <button type="button" aria-label="Previous day" onClick={() => shiftSheetDate(-1)} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#16324f] hover:bg-slate-50">
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <label className="relative inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-[#16324f] hover:bg-slate-50 sm:px-3 sm:text-base">
+                  <CalendarDays className="h-5 w-5 shrink-0 text-[#2f6fed]" />
+                  <span className="whitespace-nowrap">Attendance Sheet – {pickedDate}</span>
+                  <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Choose attendance date" className="absolute inset-0 cursor-pointer opacity-0" />
+                </label>
+                <button type="button" aria-label="Next day" onClick={() => shiftSheetDate(1)} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-[#16324f] hover:bg-slate-50">
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
               <div className="flex rounded-full bg-slate-100 p-1 text-sm font-semibold">
                 <button type="button" onClick={() => setSheetView("table")} className={`rounded-full px-3 py-1 ${sheetView === "table" ? "bg-[#2f6fed] text-white" : "text-slate-500"}`}>Table</button>
                 <button type="button" onClick={() => setSheetView("summary")} className={`rounded-full px-3 py-1 ${sheetView === "summary" ? "bg-[#2f6fed] text-white" : "text-slate-500"}`}>Summary</button>
