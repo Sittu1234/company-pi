@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarCheck, CalendarDays, Check, Clock3, History, LayoutGrid, Search, UserPlus, Users } from "lucide-react";
 import { EmployeeForm, type StaffEdit } from "@/components/hr/employee-form";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { formatDate, thisMonthISO } from "@/lib/utils";
 
 type StaffRow = {
   user: number;
@@ -53,7 +53,7 @@ export default function JoiningPage() {
   }
   useEffect(() => { load(); }, []);
 
-  const month = new Date().toISOString().slice(0, 7);
+  const month = thisMonthISO();
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;

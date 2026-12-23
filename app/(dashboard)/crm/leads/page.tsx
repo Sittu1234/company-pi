@@ -55,7 +55,14 @@ function isoDay(d: Date) {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-function summarizeLeads(leads: Lead[]) {
+function stampDay(value?: string | null) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value.slice(0, 10);
+  return d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function summarizeLeads(leads: Lead[], useAssignedDate = false) {
   const map = new Map<string, { count: number; cats: Record<string, number>; sources: Record<string, number> }>();
   const cats: Record<string, number> = {};
   const statuses: Record<string, number> = {};
@@ -66,7 +73,7 @@ function summarizeLeads(leads: Lead[]) {
     if (statusKey === "won") won += 1;
     const cat = l.category_name || "No category";
     cats[cat] = (cats[cat] || 0) + 1;
-    const date = (l.created_at || "").slice(0, 10);
+    const date = stampDay(useAssignedDate ? l.assigned_at || l.created_at : l.created_at);
     if (!date) continue;
     const cur = map.get(date) || { count: 0, cats: {}, sources: {} };
     cur.count += 1;
@@ -137,11 +144,12 @@ function AllLeadsPage() {
   const me = getStoredUser();
   const personal = isSales(role) || isCounselling(role);
 
-  function paramsFor(p: number, cat = slug, extra?: { dateFrom?: string; dateTo?: string }) {
+  function paramsFor(p: number, cat = slug, extra?: { dateFrom?: string; dateTo?: string; q?: string }) {
     const from = extra?.dateFrom ?? dateFrom;
     const to = extra?.dateTo ?? dateTo;
+    const term = extra?.q ?? q;
     const params = new URLSearchParams({ page: String(p), page_size: String(pageSize) });
-    if (q) params.set("search", q);
+    if (term) params.set("search", term);
     if (status) params.set("status", status);
     if (source) params.set("source", source);
     if (cat && cat !== "all") params.set("category_slug", cat);
@@ -164,42 +172,62 @@ function AllLeadsPage() {
     return params;
   }
 
-  function loadSummary(cat = slug) {
-    const params = personal ? paramsFor(1, cat, { dateFrom: "", dateTo: "" }) : paramsFor(1, cat);
-    params.set("page", "1");
-    params.set("page_size", "500");
-    api<Paginated<Lead>>(`/api/erp/leads/?${params}`)
-      .then((d) => {
-        const summary = summarizeLeads(d.results);
-        setByDate(summary.dates);
-        setCatBreakdown(summary.categories);
-        setWonCount(summary.won);
-        setStatusCounts(summary.statuses);
-        setSummaryComplete(d.results.length >= d.count);
-      })
-      .catch(() => {
-        setByDate([]);
-        setCatBreakdown([]);
-        setWonCount(0);
-        setStatusCounts({});
-        setSummaryComplete(false);
-      });
+  async function loadSummary(cat = slug, extra?: { q?: string }) {
+    const params = personal ? paramsFor(1, cat, { dateFrom: "", dateTo: "", q: extra?.q }) : paramsFor(1, cat, extra);
+    const all: Lead[] = [];
+    let pageNo = 1;
+    let total = 0;
+    try {
+      while (pageNo <= 20) {
+        params.set("page", String(pageNo));
+        params.set("page_size", "200");
+        const d = await api<Paginated<Lead>>(`/api/erp/leads/?${params}`);
+        all.push(...(d.results || []));
+        total = d.count || all.length;
+        if (!d.results?.length || all.length >= total) break;
+        pageNo += 1;
+      }
+      const summary = summarizeLeads(all, personal);
+      setByDate(summary.dates);
+      setCatBreakdown(summary.categories);
+      setWonCount(summary.won);
+      setStatusCounts(summary.statuses);
+      setSummaryComplete(all.length >= total);
+    } catch {
+      setByDate([]);
+      setCatBreakdown([]);
+      setWonCount(0);
+      setStatusCounts({});
+      setSummaryComplete(false);
+    }
   }
 
-  function load(p = page, cat = slug, extra?: { dateFrom?: string; dateTo?: string }) {
+  function load(p = page, cat = slug, extra?: { dateFrom?: string; dateTo?: string; q?: string }) {
     const params = paramsFor(p, cat, extra);
-    api<Paginated<Lead>>(`/api/erp/leads/?${params}`).then((d) => {
-      setRows(d.results);
-      setCount(d.count);
-    });
-    loadSummary(cat);
+    api<Paginated<Lead>>(`/api/erp/leads/?${params}`)
+      .then((d) => {
+        setRows(d.results || []);
+        setCount(d.count);
+      })
+      .catch(() => {
+        setRows([]);
+        setCount(0);
+      });
+    loadSummary(cat, extra);
   }
+
+  useEffect(() => {
+    const next = searchParams.get("q") || "";
+    setQ(next);
+    setPage(1);
+    load(1, slug, { q: next });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   useEffect(() => {
     api<BusinessCategory[]>("/api/erp/crm-categories/").then(setCats).catch(() => {});
     api<{ results: Campaign[] }>("/api/erp/campaigns/?page_size=100").then((d) => setCampaigns(d.results || [])).catch(() => {});
     api<User[]>("/api/auth/users/sales_team/").then(setTeam).catch(() => {});
-    load(1, "all");
   }, []);
 
   function toggle(id: number) {
@@ -614,15 +642,34 @@ function AllLeadsPage() {
               setRows(d.results);
               setCount(d.count);
             }).catch(() => {});
-            params.set("page_size", "500");
-            api<Paginated<Lead>>(`/api/erp/leads/?${params}`).then((d) => {
-              const summary = summarizeLeads(d.results);
-              setByDate(summary.dates);
-              setCatBreakdown(summary.categories);
-              setWonCount(summary.won);
-              setStatusCounts(summary.statuses);
-              setSummaryComplete(d.results.length >= d.count);
-            }).catch(() => {});
+            void (async () => {
+              const all: Lead[] = [];
+              let pageNo = 1;
+              let total = 0;
+              try {
+                while (pageNo <= 20) {
+                  params.set("page", String(pageNo));
+                  params.set("page_size", "200");
+                  const d = await api<Paginated<Lead>>(`/api/erp/leads/?${params}`);
+                  all.push(...(d.results || []));
+                  total = d.count || all.length;
+                  if (!d.results?.length || all.length >= total) break;
+                  pageNo += 1;
+                }
+                const summary = summarizeLeads(all);
+                setByDate(summary.dates);
+                setCatBreakdown(summary.categories);
+                setWonCount(summary.won);
+                setStatusCounts(summary.statuses);
+                setSummaryComplete(all.length >= total);
+              } catch {
+                setByDate([]);
+                setCatBreakdown([]);
+                setWonCount(0);
+                setStatusCounts({});
+                setSummaryComplete(false);
+              }
+            })();
           }}
         >
           Reset

@@ -81,19 +81,25 @@ export function InvoiceForm({ invoiceId, dealerId }: { invoiceId?: string; deale
   }, [invoiceId, router]);
 
   useEffect(() => {
-    api<Customer[]>("/api/customers/lookup/?party_type=dealer").then((rows) => {
-      setCustomers(rows);
-      if (!invoiceId && dealerId) setCustomerId(dealerId);
-    });
-    api<{ results?: Product[] } | Product[]>("/api/products/?page_size=200").then((d) =>
-      setProducts(Array.isArray(d) ? d : d.results || [])
-    );
-    api<CompanySettings>("/api/company/settings/").then(setCompany);
-    api<{ templates: Record<string, string> }>("/api/company/pi-terms/").then((d) => {
-      setTermTemplates(d.templates || {});
-    });
+    api<Customer[]>("/api/customers/lookup/?party_type=dealer")
+      .then((rows) => {
+        setCustomers(rows);
+        if (!invoiceId && dealerId) setCustomerId(dealerId);
+      })
+      .catch((err) => toast.error(err instanceof Error ? err.message : "Could not load dealers"));
+    api<{ results?: Product[] } | Product[]>("/api/products/?page_size=200")
+      .then((d) => setProducts(Array.isArray(d) ? d : d.results || []))
+      .catch((err) => toast.error(err instanceof Error ? err.message : "Could not load products"));
+    api<CompanySettings>("/api/company/settings/").then(setCompany).catch(() => {});
+    api<{ templates: Record<string, string> }>("/api/company/pi-terms/")
+      .then((d) => {
+        setTermTemplates(d.templates || {});
+      })
+      .catch(() => {});
     if (!invoiceId) {
-      api<{ pi_number: string }>("/api/invoices/next_number/").then((d) => setPiNumber(d.pi_number));
+      api<{ pi_number: string }>("/api/invoices/next_number/")
+        .then((d) => setPiNumber(d.pi_number))
+        .catch((err) => toast.error(err instanceof Error ? err.message : "Could not get the next PI number"));
     } else {
       api<Invoice>(`/api/invoices/${invoiceId}/`).then((inv) => {
         setPiNumber(inv.pi_number);
@@ -124,7 +130,7 @@ export function InvoiceForm({ invoiceId, dealerId }: { invoiceId?: string; deale
             gst: Number(i.gst),
           }))
         );
-      });
+      }).catch((err) => toast.error(err instanceof Error ? err.message : "Could not load this PI"));
     }
   }, [invoiceId, dealerId]);
 

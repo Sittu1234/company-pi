@@ -21,23 +21,38 @@ export const API_URL = LIVE_API;
 
 type Options = RequestInit & { auth?: boolean; raw?: boolean; quiet?: boolean };
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+function loginPath() {
+  if (typeof window === "undefined") return "/login";
+  const path = window.location.pathname || "";
+  if (path.startsWith("/portal") || path.startsWith("/dealer-login")) return "/dealer-login";
+  return "/login";
+}
+
 async function refreshAccess(): Promise<string | null> {
-  const refresh = getRefresh();
-  if (!refresh) return null;
-  const res = await fetch(`${resolveApiUrl()}/api/auth/refresh/`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh }),
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const refresh = getRefresh();
+    if (!refresh) return null;
+    const res = await fetch(`${resolveApiUrl()}/api/auth/refresh/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh }),
+    });
+    if (!res.ok) {
+      clearSession();
+      return null;
+    }
+    const data = await res.json();
+    const user = getStoredUser();
+    if (user) setSession(data.access, data.refresh || refresh, user);
+    else localStorage.setItem("spars_access", data.access);
+    return data.access as string;
+  })().finally(() => {
+    refreshInFlight = null;
   });
-  if (!res.ok) {
-    clearSession();
-    return null;
-  }
-  const data = await res.json();
-  const user = getStoredUser();
-  if (user) setSession(data.access, data.refresh || refresh, user);
-  else localStorage.setItem("spars_access", data.access);
-  return data.access as string;
+  return refreshInFlight;
 }
 
 export class ApiError extends Error {
@@ -69,7 +84,7 @@ export async function api<T = unknown>(path: string, options: Options = {}): Pro
         h.set("Authorization", `Bearer ${token}`);
         res = await fetch(`${base}${path}`, { ...rest, headers: h });
       } else if (typeof window !== "undefined") {
-        window.location.href = "/login";
+        window.location.href = loginPath();
       }
     }
 

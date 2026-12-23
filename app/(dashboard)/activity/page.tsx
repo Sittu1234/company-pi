@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/utils";
 import type { Paginated } from "@/lib/types";
@@ -14,16 +15,45 @@ type Log = {
   created_at: string;
 };
 
+const PAGE_SIZE = 50;
+
 export default function ActivityPage() {
   const [rows, setRows] = useState<Log[]>([]);
+  const [page, setPage] = useState(1);
+  const [count, setCount] = useState(0);
+  const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
 
   useEffect(() => {
-    api<Paginated<Log>>("/api/activity/logs/").then((d) => setRows(d.results));
-  }, []);
+    api<Paginated<Log>>(`/api/activity/logs/?page=${page}&page_size=${PAGE_SIZE}`)
+      .then((d) => {
+        setRows(d.results || []);
+        setCount(d.count || 0);
+      })
+      .catch(() => {
+        setRows([]);
+        setCount(0);
+      });
+  }, [page]);
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-extrabold text-navy">Activity Logs</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-navy">Activity Logs</h1>
+          <p className="text-sm text-slate-500">{count} records</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+            Previous
+          </Button>
+          <span className="text-sm text-slate-600">
+            Page {page} of {pages}
+          </span>
+          <Button type="button" variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
+            Next
+          </Button>
+        </div>
+      </div>
       <div className="table-wrap">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">

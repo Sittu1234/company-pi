@@ -20,7 +20,7 @@ export default function InventoryPage() {
     api<any>("/api/erp/stock/dashboard/").then(setDash);
     api<Warehouse[]>("/api/erp/warehouses/").then(setWarehouses);
     api<Paginated<Product>>("/api/products/?page_size=200").then((d) => setProducts(d.results));
-    api<Paginated<StockRow>>("/api/erp/stock/?page_size=100").then((d) => setStock(d.results));
+    api<Paginated<StockRow>>("/api/erp/stock/?page_size=200").then((d) => setStock(d.results || [])).catch(() => setStock([]));
   }
   useEffect(() => { load(); }, []);
 

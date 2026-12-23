@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Calendar, Check, Columns3, Download, Pencil, Phone, Search, SlidersHorizontal, UserPlus, Users } from "lucide-react";
 import { EmployeeForm, type StaffEdit } from "@/components/hr/employee-form";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { formatDate, thisMonthISO } from "@/lib/utils";
 
 type StaffRow = {
   user: number;
@@ -58,7 +59,8 @@ function deptOf(row: StaffRow) {
   return row.department || roleLabel[row.role] || "—";
 }
 
-export default function EmployeesPage() {
+function EmployeesPage() {
+  const searchParams = useSearchParams();
   const [rows, setRows] = useState<StaffRow[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
@@ -83,8 +85,10 @@ export default function EmployeesPage() {
     api<StaffRow[]>("/api/erp/employees/directory/").then((d) => setRows(Array.isArray(d) ? d : [])).catch(() => setRows([]));
   }
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("q") || "";
-    if (q) setQuery(q);
+    setQuery(searchParams.get("q") || "");
+  }, [searchParams]);
+
+  useEffect(() => {
     load();
   }, []);
 
@@ -92,7 +96,7 @@ export default function EmployeesPage() {
   const inactiveCount = rows.length - activeCount;
   const erpCount = rows.filter((row) => row.erp_access).length;
   const noErpCount = rows.length - erpCount;
-  const month = new Date().toISOString().slice(0, 7);
+  const month = thisMonthISO();
   const joinedMonth = rows.filter((row) => (row.joining_date || "").startsWith(month)).length;
   const payroll = rows.reduce((sum, row) => sum + (Number(row.salary) || 0), 0);
   const departments = Array.from(new Set(rows.map(deptOf).filter((name) => name && name !== "—"))).sort();
@@ -327,5 +331,13 @@ export default function EmployeesPage() {
 
       {edit !== undefined && <EmployeeForm initial={edit} onClose={() => setEdit(undefined)} onSaved={load} />}
     </div>
+  );
+}
+
+export default function EmployeesRoute() {
+  return (
+    <Suspense fallback={<p className="text-sm text-slate-500">Loading employees…</p>}>
+      <EmployeesPage />
+    </Suspense>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,8 +21,9 @@ const tones: Record<string, "slate" | "blue" | "green" | "amber" | "rose"> = {
   cancelled: "rose",
 };
 
-export default function InvoicesPage() {
-  const [q, setQ] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("q") || ""));
+function InvoicesPage() {
+  const searchParams = useSearchParams();
+  const [q, setQ] = useState(searchParams.get("q") || "");
   const [status, setStatus] = useState("");
   const [salesId, setSalesId] = useState("");
   const [team, setTeam] = useState<User[]>([]);
@@ -37,13 +39,21 @@ export default function InvoicesPage() {
     if (q) p.set("search", q);
     if (status) p.set("status", status);
     if (salesId) p.set("created_by", salesId);
-    api<Paginated<Invoice>>(`/api/invoices/?${p.toString()}`).then((d) => setRows(d.results));
+    p.set("page_size", "200");
+    api<Paginated<Invoice>>(`/api/invoices/?${p.toString()}`)
+      .then((d) => setRows(d.results || []))
+      .catch(() => setRows([]));
   }
+
+  useEffect(() => {
+    setQ(searchParams.get("q") || "");
+  }, [searchParams]);
 
   useEffect(() => {
     load();
     if (companyViewer) api<User[]>("/api/auth/users/sales_team/").then(setTeam).catch(() => {});
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
 
   return (
     <div className="space-y-5">
@@ -184,5 +194,13 @@ export default function InvoicesPage() {
         </table>
       </div>
     </div>
+  );
+}
+
+export default function InvoicesRoute() {
+  return (
+    <Suspense fallback={<p className="text-sm text-slate-500">Loading invoices…</p>}>
+      <InvoicesPage />
+    </Suspense>
   );
 }

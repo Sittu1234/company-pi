@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { ApiError, api, downloadFile, openPdf } from "@/lib/api";
 import { canManageUsers, canWriteInvoices, getStoredUser } from "@/lib/auth";
-import { formatDate, formatDateTime, formatINR } from "@/lib/utils";
+import { formatDate, formatDateTime, formatINR, todayISO } from "@/lib/utils";
 import type { Invoice } from "@/lib/types";
 import { InvoicePdfPreview } from "@/components/invoices/invoice-pdf-preview";
 
@@ -18,6 +18,7 @@ export default function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [inv, setInv] = useState<Invoice | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [emailTo, setEmailTo] = useState("");
   const [message, setMessage] = useState("");
   const [taxNo, setTaxNo] = useState("");
@@ -30,19 +31,26 @@ export default function InvoiceDetailPage() {
   const canWrite = canWriteInvoices(role);
 
   function load() {
-    api<Invoice>(`/api/invoices/${id}/`).then((d) => {
-      setInv(d);
-      setEmailTo(d.customer_detail?.email || "");
-      setTaxNo(d.tax_invoice_number || "");
-      setTaxDate(d.tax_invoice_date || "");
-      setAdvance(String(d.advance_received ?? "0"));
-    });
+    setLoadError("");
+    api<Invoice>(`/api/invoices/${id}/`)
+      .then((d) => {
+        setInv(d);
+        setEmailTo(d.customer_detail?.email || "");
+        setTaxNo(d.tax_invoice_number || "");
+        setTaxDate(d.tax_invoice_date || "");
+        setAdvance(String(d.advance_received ?? "0"));
+      })
+      .catch((err) => {
+        setInv(null);
+        setLoadError(err instanceof Error ? err.message : "Could not load this PI");
+      });
   }
 
   useEffect(() => {
     load();
   }, [id]);
 
+  if (loadError) return <p className="text-sm text-rose-600">{loadError}</p>;
   if (!inv) return <p className="text-slate-500">Loading PI…</p>;
   const c = inv.customer_detail;
 
@@ -137,11 +145,11 @@ export default function InvoiceDetailPage() {
       try {
         const d = await api<{ tax_invoice_number: string }>("/api/invoices/next_tax_number/");
         setTaxNo(d.tax_invoice_number);
-      } catch {
-        setTaxNo("INV-2026-0004");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Could not get the next tax invoice number");
       }
     }
-    if (!taxDate) setTaxDate(new Date().toISOString().slice(0, 10));
+    if (!taxDate) setTaxDate(todayISO());
   }
 
   const hasTax = Boolean(inv.tax_invoice_number);

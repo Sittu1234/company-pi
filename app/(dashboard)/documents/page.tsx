@@ -32,7 +32,8 @@ export default function DocumentsPage() {
     api<Folder[]>("/api/erp/folders/").then(setFolders);
     const p = new URLSearchParams();
     if (q) p.set("search", q);
-    api<Paginated<Doc>>(`/api/erp/documents/?${p}`).then((d) => setDocs(d.results));
+    p.set("page_size", "200");
+    api<Paginated<Doc>>(`/api/erp/documents/?${p}`).then((d) => setDocs(d.results || [])).catch(() => setDocs([]));
   }
   useEffect(() => { load(); }, []);
 

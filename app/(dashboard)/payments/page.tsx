@@ -17,7 +17,7 @@ export default function PaymentsPage() {
 
   function load() {
     api<any>("/api/erp/payments/dashboard/").then(setDash);
-    api<Paginated<PaymentRow>>("/api/erp/payments/").then((d) => setRows(d.results));
+    api<Paginated<PaymentRow>>("/api/erp/payments/?page_size=200").then((d) => setRows(d.results || [])).catch(() => setRows([]));
     api<Customer[]>("/api/customers/lookup/?party_type=dealer").then(setDealers).catch(() => {});
   }
   useEffect(() => { load(); }, []);

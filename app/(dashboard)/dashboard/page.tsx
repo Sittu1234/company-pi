@@ -119,7 +119,7 @@ export default function DashboardPage() {
     api<{ rows?: RosterRow[] }>(`/api/attendance/roster/?date=${kolkataDate()}`)
       .then((d) => setRoster(d.rows || []))
       .catch(() => setRoster([]));
-    api<{ results?: FollowRow[] }>("/api/erp/followups/?page_size=6&ordering=due_at")
+    api<{ results?: FollowRow[] }>("/api/erp/followups/?page_size=6&ordering=due_at&bucket=today")
       .then((d) => setFollowups(d.results || []))
       .catch(() => setFollowups([]));
     api<{ results?: LeaveRow[] }>("/api/erp/leaves/?page_size=8")

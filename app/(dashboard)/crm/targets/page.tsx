@@ -7,7 +7,7 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { BusinessCategory, SalesPerfRow, formatAchievement } from "@/lib/crm";
 import { getStoredUser } from "@/lib/auth";
-import { formatINR } from "@/lib/utils";
+import { formatINR, thisMonthISO } from "@/lib/utils";
 
 type Target = {
   id: number;
@@ -35,7 +35,7 @@ type Weights = { leads: number; calls: number; followups: number; revenue: numbe
 
 const empty = {
   employee: "",
-  month: new Date().toISOString().slice(0, 7),
+  month: thisMonthISO(),
   category: "",
   period_start: "",
   period_end: "",
@@ -58,7 +58,7 @@ export default function TargetsPage() {
   const [cats, setCats] = useState<BusinessCategory[]>([]);
   const [form, setForm] = useState(empty);
   const [editing, setEditing] = useState<number | null>(null);
-  const [monthFilter, setMonthFilter] = useState(new Date().toISOString().slice(0, 7));
+  const [monthFilter, setMonthFilter] = useState(thisMonthISO());
   const [weights, setWeights] = useState<Weights>({ leads: 25, calls: 25, followups: 25, revenue: 25 });
 
   function load(month = monthFilter) {

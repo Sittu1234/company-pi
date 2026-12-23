@@ -52,18 +52,6 @@ type StaffRow = {
   pan_number: string;
 };
 
-function lastSeven() {
-  const days: { iso: string; label: string }[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const iso = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
-    const label = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" }).format(d);
-    days.push({ iso, label });
-  }
-  return days;
-}
-
 const emptyForm = {
   user: "",
   name: "",
@@ -97,7 +85,7 @@ export default function HrPage() {
   const me = getStoredUser();
 
   function load(day = attDate) {
-    api<Paginated<LeaveRequest>>("/api/erp/leaves/").then((d) => setLeaves(d.results || [])).catch(() => {});
+    api<Paginated<LeaveRequest>>("/api/erp/leaves/?page_size=200").then((d) => setLeaves(d.results || [])).catch(() => {});
     if (!isHrAdmin) return;
     api<{ rows: AttRow[] }>(`/api/attendance/roster/?date=${day}`)
       .then((d) => {
@@ -129,16 +117,9 @@ export default function HrPage() {
             })));
           });
       });
-    Promise.all(lastSeven().map(async (day) => {
-      try {
-        const data = await api<{ rows: AttRow[] }>(`/api/attendance/roster/?date=${day.iso}`);
-        const rows = data.rows || [];
-        const marked = rows.filter((row) => row.check_in).length;
-        return { label: day.label, pct: rows.length ? Math.round((marked / rows.length) * 100) : 0 };
-      } catch {
-        return { label: day.label, pct: 0 };
-      }
-    })).then(setTrend);
+    api<{ rows?: { label: string; pct: number }[] }>(`/api/attendance/trend/?date=${kolkataDate()}`)
+      .then((data) => setTrend(data.rows || []))
+      .catch(() => setTrend([]));
   }
   useEffect(() => { load(); }, []);
 

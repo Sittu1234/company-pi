@@ -10,7 +10,7 @@ import { formatDateTime } from "@/lib/utils";
 export default function LostLeadsPage() {
   const [rows, setRows] = useState<Lead[]>([]);
   useEffect(() => {
-    api<Paginated<Lead>>("/api/erp/leads/?status=lost&page_size=50").then((d) => setRows(d.results));
+    api<Paginated<Lead>>("/api/erp/leads/?status=lost&page_size=200").then((d) => setRows(d.results || [])).catch(() => setRows([]));
   }, []);
   return (
     <div className="space-y-5">

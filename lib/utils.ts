@@ -40,11 +40,18 @@ export function formatTime(value?: string | null) {
 }
 
 export function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+export function thisMonthISO() {
+  return todayISO().slice(0, 7);
 }
 
 export function addDaysISO(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().slice(0, 10);
+  const [year, month, day] = todayISO().split("-").map(Number);
+  const next = new Date(year, month - 1, day + days);
+  const yy = next.getFullYear();
+  const mm = String(next.getMonth() + 1).padStart(2, "0");
+  const dd = String(next.getDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
 }

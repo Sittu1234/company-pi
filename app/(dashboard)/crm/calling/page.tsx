@@ -58,7 +58,7 @@ export default function CallingPage() {
 
   function load() {
     api<Daily>(`/api/erp/sales-teams/daily_calls/?date=${day}`).then(setDaily).catch(() => setDaily(null));
-    api<Paginated<CallRow>>(`/api/erp/lead-calls/?page_size=50`).then((d) => {
+    api<Paginated<CallRow>>(`/api/erp/lead-calls/?page_size=200`).then((d) => {
       if (Array.isArray(d)) setCalls(d);
       else setCalls(d.results || []);
     }).catch(() => setCalls([]));

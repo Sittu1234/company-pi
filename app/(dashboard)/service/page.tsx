@@ -17,7 +17,7 @@ export default function ServicePage() {
   const [open, setOpen] = useState<ServiceTicket | null>(null);
 
   function load() {
-    api<Paginated<ServiceTicket>>("/api/erp/service-tickets/").then((d) => setRows(d.results));
+    api<Paginated<ServiceTicket>>("/api/erp/service-tickets/?page_size=200").then((d) => setRows(d.results || [])).catch(() => setRows([]));
     api<User[]>("/api/auth/users/lookup/?role=technician").then(setTeam).catch(() => {});
   }
   useEffect(() => { load(); }, []);

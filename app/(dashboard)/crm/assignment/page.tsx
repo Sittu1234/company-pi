@@ -81,7 +81,7 @@ export default function AssignmentPage() {
   const [drillLabel, setDrillLabel] = useState("");
 
   function loadLeads(cat = slug, scope = tab, who = person, af = from, at = to, drill = false) {
-    const p = new URLSearchParams({ page_size: "100" });
+    const p = new URLSearchParams({ page_size: "200" });
     if (scope === "unassigned") p.set("unassigned", "1");
     if (scope === "assigned" && !drill) p.set("assigned", "1");
     if (cat) p.set("category_slug", cat);

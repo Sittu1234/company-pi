@@ -14,7 +14,7 @@ import {
   Umbrella,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/utils";
+import { formatDate, todayISO } from "@/lib/utils";
 import type {
   CareerOpening,
   CompanyEvent,
@@ -149,7 +149,7 @@ export function CompanyHome() {
   );
   const products = highlightsFrom(page);
   const addr = [company.address, company.city, company.state, company.pincode].filter(Boolean).join(", ");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayISO();
   const heroTitle = page.hero_title || company.company_name;
   const heroImage = page.hero_image || "/home/hero-showroom.jpg";
   const hrEmail = page.careers_email || company.email || "hrbp@kalpanatraders.com";

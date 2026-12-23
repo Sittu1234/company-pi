@@ -100,9 +100,11 @@ export default function LeadDetailPage() {
   const [navBusy, setNavBusy] = useState<"prev" | "next" | null>(null);
   const [ask, setAsk] = useState<null | "note" | "call">(null);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const role = getStoredUser()?.role;
 
   function load() {
+    setLoadError("");
     api<LeadRow>(`/api/erp/leads/${params.id}/`).then((l) => {
       setLead(l);
       api<typeof related>(`/api/erp/leads/${l.id}/related/`)
@@ -113,9 +115,12 @@ export default function LeadDetailPage() {
             .then((d) => setRelated(d.duplicates || []))
             .catch(() => {});
         });
+    }).catch((err) => {
+      setLead(null);
+      setLoadError(err instanceof Error ? err.message : "Could not load this lead");
     });
     api<{ activities: ActivityRow[] }>(`/api/erp/leads/${params.id}/timeline/`).then(setTimeline).catch(() => {});
-    api<Paginated<CallRow> | CallRow[]>(`/api/erp/lead-calls/?lead=${params.id}&page_size=50`)
+    api<Paginated<CallRow> | CallRow[]>(`/api/erp/lead-calls/?lead=${params.id}&page_size=200`)
       .then((d) => setCalls(Array.isArray(d) ? d : d.results || []))
       .catch(() => setCalls([]));
   }
@@ -230,6 +235,7 @@ export default function LeadDetailPage() {
     }
   }
 
+  if (loadError) return <p className="text-sm text-rose-600">{loadError}</p>;
   if (!lead) return <p className="text-slate-500">Loading lead…</p>;
 
   const activities = timeline.activities || [];

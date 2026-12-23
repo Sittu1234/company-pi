@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { BarChart3, Building2, Calendar, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Clock, Download, Eye, Mail, MapPin, MoreHorizontal, Phone, PieChart, Plus, RefreshCw, Search, Settings, User, Users } from "lucide-react";
@@ -235,7 +235,7 @@ function ProcessBadges({ process }: { process?: ProcessInfo | null }) {
   return (
     <div className="flex flex-wrap gap-1">
       <Badge tone={statusTone[process.day_type] || (process.status ? statusTone[process.status] : undefined) || "slate"}>{process.label}</Badge>
-      {process.flags.map((f) => (
+      {(process.flags || []).map((f) => (
         <Badge key={f.code} tone={f.code === "late" || f.code === "early_checkout" ? "amber" : "slate"}>
           {f.label}
         </Badge>
@@ -312,6 +312,7 @@ export default function AttendancePage() {
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [summary, setSummary] = useState<{ rows: { user: number; name: string; employee_id: string; present: number; absent: number; leave: number; half_day: number; late?: number }[] } | null>(null);
+  const rosterSeq = useRef(0);
 
   useEffect(() => {
     const id = setInterval(() => setClock(new Date()), 1000);
@@ -371,6 +372,7 @@ export default function AttendancePage() {
   }
 
   async function loadRoster() {
+    const seq = ++rosterSeq.current;
     const q = new URLSearchParams({ date });
     if (filters.role) q.set("role", filters.role);
     if (filters.status) q.set("status", filters.status);
@@ -394,6 +396,7 @@ export default function AttendancePage() {
             : r
         );
       }
+      if (seq !== rosterSeq.current) return;
       setRoster({ counts: { ...countsFrom(rows), ...(d.counts || {}) }, rows });
       return;
     } catch {
@@ -438,33 +441,21 @@ export default function AttendancePage() {
             office_name: "",
           };
         });
+      if (seq !== rosterSeq.current) return;
       setRoster({ counts: countsFrom(rows), rows });
     } catch {
+      if (seq !== rosterSeq.current) return;
       setRoster({ counts: countsFrom([]), rows: [] });
     }
   }
 
   async function loadTrend() {
-    const days = Array.from({ length: 7 }, (_, index) => {
-      const day = new Date(`${date}T00:00:00`);
-      day.setDate(day.getDate() - (6 - index));
-      const key = day.toLocaleDateString("en-CA");
-      const label = day.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-      return { key, label };
-    });
-    const points = await Promise.all(
-      days.map(async (day) => {
-        try {
-          const data = await api<{ rows?: RosterRow[] }>(`/api/attendance/roster/?date=${day.key}`);
-          const rows = data.rows || [];
-          const marked = rows.filter((row) => ["present", "progress", "half"].includes(rosterBucket(row))).length;
-          return { label: day.label, pct: rows.length ? Math.round((marked / rows.length) * 100) : 0 };
-        } catch {
-          return { label: day.label, pct: 0 };
-        }
-      })
-    );
-    setTrend(points);
+    try {
+      const data = await api<{ rows?: { label: string; pct: number }[] }>(`/api/attendance/trend/?date=${date}`);
+      setTrend(data.rows || []);
+    } catch {
+      setTrend([]);
+    }
   }
 
   async function markSelected(status = "present") {
@@ -502,7 +493,10 @@ export default function AttendancePage() {
           ]
         : [];
     try {
-      const d = await api<{ rows?: HistoryRow[]; events?: EventRow[] }>(`/api/attendance/history/?from=${from}`);
+      const me = getStoredUser();
+      const historyQuery = new URLSearchParams({ from });
+      if (me?.id) historyQuery.set("user", String(me.id));
+      const d = await api<{ rows?: HistoryRow[]; events?: EventRow[] }>(`/api/attendance/history/?${historyQuery}`);
       const rows: HistoryRow[] = (d.rows || []).map((r) => ({
         ...r,
         process: r.process || processFromTimes(r.check_in, r.check_out, r.status),
@@ -514,7 +508,10 @@ export default function AttendancePage() {
       /* list fallback */
     }
     try {
-      const d = await api<{ results?: HistoryRow[] }>(`/api/attendance/?page_size=60`);
+      const me = getStoredUser();
+      const listQuery = new URLSearchParams({ page_size: "60" });
+      if (me?.id) listQuery.set("user", String(me.id));
+      const d = await api<{ results?: HistoryRow[] }>(`/api/attendance/?${listQuery}`);
       const rows: HistoryRow[] = (d.results || []).map((r) => ({
         ...r,
         process: r.process || processFromTimes(r.check_in, r.check_out, r.status),

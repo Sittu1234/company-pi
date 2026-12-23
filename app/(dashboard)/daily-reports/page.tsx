@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -61,6 +61,7 @@ export default function DailyReportsPage() {
   const [data, setData] = useState<DayPayload | null>(null);
   const [body, setBody] = useState("");
   const [saving, setSaving] = useState(false);
+  const daySeq = useRef(0);
 
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
@@ -77,7 +78,9 @@ export default function DailyReportsPage() {
   }
 
   async function loadDay(date = selected) {
+    const seq = ++daySeq.current;
     const payload = await api<DayPayload>(`/api/reports/work/?date=${date}`);
+    if (seq !== daySeq.current) return;
     setData(payload);
     setBody(payload.mine?.body || "");
   }

@@ -23,7 +23,7 @@ export default function PurchasesPage() {
   const canApprove = role === "admin" || role === "accountant";
 
   function load() {
-    api<Paginated<PurchaseOrder>>("/api/erp/purchase-orders/").then((d) => setRows(d.results));
+    api<Paginated<PurchaseOrder>>("/api/erp/purchase-orders/?page_size=200").then((d) => setRows(d.results || [])).catch(() => setRows([]));
     api<Customer[]>("/api/customers/lookup/?party_type=vendor").then(setVendors).catch(() => {});
     api<Paginated<Product>>("/api/products/?page_size=200").then((d) => setProducts(d.results));
     api<Warehouse[]>("/api/erp/warehouses/").then(setWarehouses).catch(() => {});

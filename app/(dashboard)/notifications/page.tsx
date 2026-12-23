@@ -12,7 +12,7 @@ export default function NotificationsPage() {
   const [rows, setRows] = useState<NotificationRow[]>([]);
 
   function load() {
-    api<Paginated<NotificationRow>>("/api/erp/notifications/").then((d) => setRows(d.results));
+    api<Paginated<NotificationRow>>("/api/erp/notifications/?page_size=200").then((d) => setRows(d.results || [])).catch(() => setRows([]));
   }
   useEffect(() => { load(); }, []);
 

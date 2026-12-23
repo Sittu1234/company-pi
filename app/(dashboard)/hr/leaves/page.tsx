@@ -18,7 +18,7 @@ export default function LeavesPage() {
   const [leave, setLeave] = useState({ kind: "casual", start_date: "", end_date: "", days: "1", reason: "" });
 
   function load() {
-    api<Paginated<LeaveRequest>>("/api/erp/leaves/").then((d) => setLeaves(d.results || [])).catch(() => setLeaves([]));
+    api<Paginated<LeaveRequest>>("/api/erp/leaves/?page_size=200").then((d) => setLeaves(d.results || [])).catch(() => setLeaves([]));
   }
   useEffect(() => { load(); }, []);
 

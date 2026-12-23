@@ -18,7 +18,7 @@ export default function PayrollPage() {
   const [runs, setRuns] = useState<Run[]>([]);
 
   function load() {
-    api<Paginated<Run>>("/api/erp/payroll/").then((d) => setRuns(d.results));
+    api<Paginated<Run>>("/api/erp/payroll/?page_size=200").then((d) => setRuns(d.results || [])).catch(() => setRuns([]));
   }
   useEffect(() => { load(); }, []);
 

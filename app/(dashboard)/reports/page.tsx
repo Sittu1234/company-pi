@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/input";
 import { api } from "@/lib/api";
-import { formatINR } from "@/lib/utils";
+import { formatINR, todayISO } from "@/lib/utils";
 import { getStoredUser, isAccountant, isSales } from "@/lib/auth";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
@@ -37,9 +37,9 @@ type CustR = { customers: { id: number; name: string; company: string; mobile: s
 
 export default function ReportsPage() {
   const [tab, setTab] = useState<"daily" | "monthly" | "customer">("daily");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [month, setMonth] = useState(new Date().getMonth() + 1);
+  const [date, setDate] = useState(todayISO());
+  const [year, setYear] = useState(() => Number(todayISO().slice(0, 4)));
+  const [month, setMonth] = useState(() => Number(todayISO().slice(5, 7)));
   const [daily, setDaily] = useState<Daily | null>(null);
   const [monthly, setMonthly] = useState<Monthly | null>(null);
   const [cust, setCust] = useState<CustR | null>(null);

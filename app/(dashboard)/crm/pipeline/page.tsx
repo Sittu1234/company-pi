@@ -69,7 +69,7 @@ export default function PipelinePage() {
   }
 
   function qs(status: string) {
-    const p = new URLSearchParams({ status, page_size: "80" });
+    const p = new URLSearchParams({ status, page_size: "200" });
     if (slug !== "all") p.set("category_slug", slug);
     const who = assigneeId();
     if (who) p.set("assigned_to", who);
@@ -146,7 +146,7 @@ export default function PipelinePage() {
     setDateTo("");
     setScope(canSeeTeam ? "all" : "mine");
     setLoading(true);
-    const base = new URLSearchParams({ page_size: "80" });
+    const base = new URLSearchParams({ page_size: "200" });
     if (!canSeeTeam && user?.id) base.set("assigned_to", String(user.id));
     Promise.all(
       LEAD_STATUSES.map(([status]) => {

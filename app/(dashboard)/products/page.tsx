@@ -27,9 +27,11 @@ export default function ProductsPage() {
     const params = new URLSearchParams();
     if (q.trim()) params.set("search", q.trim());
     if (catFilter) params.set("category", String(catFilter));
-    const qs = params.toString() ? `?${params}` : "";
-    api<Paginated<Product>>(`/api/products/${qs}`).then((d) => setRows(d.results));
-    api<Category[]>("/api/products/categories/").then(setCats);
+    params.set("page_size", "200");
+    api<Paginated<Product>>(`/api/products/?${params}`)
+      .then((d) => setRows(d.results || []))
+      .catch(() => setRows([]));
+    api<Category[]>("/api/products/categories/").then(setCats).catch(() => setCats([]));
   }
 
   useEffect(() => {

@@ -18,7 +18,7 @@ export default function WarrantyPage() {
   const [reg, setReg] = useState({ serial: "", product: "", dealer: "", customer_name: "", customer_mobile: "", purchase_date: "", warranty_start: "", warranty_end: "" });
 
   function load() {
-    api<Paginated<WarrantyClaim>>("/api/erp/warranty-claims/").then((d) => setClaims(d.results));
+    api<Paginated<WarrantyClaim>>("/api/erp/warranty-claims/?page_size=200").then((d) => setClaims(d.results || [])).catch(() => setClaims([]));
     api<Customer[]>("/api/customers/lookup/?party_type=dealer").then(setDealers);
     api<Paginated<Product>>("/api/products/?page_size=200").then((d) => setProducts(d.results));
   }

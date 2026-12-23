@@ -30,12 +30,12 @@ export default function FollowupsPage() {
   });
 
   function load(b = bucket) {
-    api<Paginated<FollowUpRow>>(`/api/erp/followups/?bucket=${b}&page_size=50`).then((d) => setRows(d.results));
+    api<Paginated<FollowUpRow>>(`/api/erp/followups/?bucket=${b}&page_size=200`).then((d) => setRows(d.results || [])).catch(() => setRows([]));
   }
 
   function loadCalendar() {
     Promise.all(["today", "overdue", "upcoming", "completed"].map((b) =>
-      api<Paginated<FollowUpRow>>(`/api/erp/followups/?bucket=${b}&page_size=100`).then((d) => d.results || [])
+      api<Paginated<FollowUpRow>>(`/api/erp/followups/?bucket=${b}&page_size=200`).then((d) => d.results || []).catch(() => [] as FollowUpRow[])
     )).then((lists) => setCalRows(lists.flat()));
   }
 
